@@ -26,6 +26,14 @@ export const Route = createFileRoute("/exam/$course")({
 const ease = [0.22, 1, 0.36, 1] as const;
 const letters = ["A", "B", "C", "D"];
 
+export function shouldTerminateExamOnVisibility(
+  stage: "intro" | "exam" | "done",
+  isHidden: boolean,
+  isSubmitted: boolean,
+) {
+  return stage === "exam" && !isSubmitted && isHidden;
+}
+
 function Exam() {
   const { course } = Route.useLoaderData();
   const total = course.minutes * 60;
@@ -37,6 +45,7 @@ function Exam() {
   const [left, setLeft] = useState(total);
   const [confirm, setConfirm] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [integrityFailed, setIntegrityFailed] = useState(false);
 
   useEffect(() => {
     if (stage !== "exam") return;
@@ -46,6 +55,32 @@ function Exam() {
     }), 1000);
     return () => clearInterval(t);
   }, [stage]);
+
+  useEffect(() => {
+    if (stage !== "exam" || confirm) return;
+
+    const handleVisibilityChange = () => {
+      if (shouldTerminateExamOnVisibility(stage, document.hidden, confirm)) {
+        setIntegrityFailed(true);
+        setStage("done");
+      }
+    };
+
+    const handleBlur = () => {
+      if (shouldTerminateExamOnVisibility(stage, true, confirm)) {
+        setIntegrityFailed(true);
+        setStage("done");
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("blur", handleBlur);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("blur", handleBlur);
+    };
+  }, [confirm, stage]);
 
   useEffect(() => {
     if (stage !== "exam" || confirm) return;
@@ -243,7 +278,7 @@ function Exam() {
             </motion.div>
           )}
 
-          {stage === "done" && <Results key="done" score={score} answers={answers} />}
+          {stage === "done" && <Results key="done" score={score} answers={answers} integrityFailed={integrityFailed} />}
         </AnimatePresence>
       </div>
 
@@ -267,11 +302,11 @@ function Exam() {
   );
 }
 
-function Results({ score, answers }: { score: number; answers: (number | null)[] }) {
+function Results({ score, answers, integrityFailed = false }: { score: number; answers: (number | null)[]; integrityFailed?: boolean }) {
   const { course } = Route.useLoaderData();
   const n = course.questions.length;
   const pct = Math.round((score / n) * 100);
-  const pass = pct >= 50;
+  const pass = !integrityFailed && pct >= 50;
   const r = 70, c = 2 * Math.PI * r;
   const [shown, setShown] = useState(0);
   useEffect(() => {
@@ -293,10 +328,14 @@ function Results({ score, answers }: { score: number; answers: (number | null)[]
           </div>
         </div>
         <motion.h2 initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", delay: 1.2 }} className="mt-6 font-display text-2xl font-bold">
-          Exam submitted ✓
+          {integrityFailed ? "Exam terminated" : "Exam submitted ✓"}
         </motion.h2>
         <p className="mt-1 text-muted-foreground">{course.code}</p>
-        <p className="text-sm text-muted-foreground">{score} of {n} correct · {pass ? "Pass" : "Fail"}</p>
+        <p className="text-sm text-muted-foreground">
+          {integrityFailed
+            ? "You switched away from the tab, so the test was ended and marked as a fail."
+            : `${score} of ${n} correct · ${pass ? "Pass" : "Fail"}`}
+        </p>
         <div className="mx-auto mt-6 grid max-w-sm grid-cols-3 gap-2">
           {[["Correct", score], ["Wrong", n - score - answers.filter((a) => a === null).length], ["Skipped", answers.filter((a) => a === null).length]].map(([k, v], i) => (
             <motion.div key={k} initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.4 + i * 0.1 }} className="rounded-2xl bg-secondary p-3">

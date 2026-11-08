@@ -1,14 +1,22 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { AnimatePresence, motion, useScroll, useTransform } from "framer-motion";
 import { useMemo, useState } from "react";
 import { ArrowRight, Clock, Copy, ListChecks, Sparkles, ShieldCheck, Timer, BarChart3 } from "lucide-react";
 import { CloudScene } from "@/components/cloud-scene";
 import { Button } from "@/components/ui/button";
 import { courses } from "@/lib/courses";
-import { BrandSeal, CursorGlow, Stats, Steps, WelcomeScreen } from "@/components/landing-sections";
+import { BrandSeal, CursorGlow, Stats, Steps } from "@/components/landing-sections";
 import { Menu, X } from "lucide-react";
 
 export const Route = createFileRoute("/")({
+  beforeLoad: () => {
+    if (typeof window !== "undefined") {
+      const seen = sessionStorage.getItem("pathcbt-intro-complete");
+      if (!seen) {
+        throw redirect({ to: "/intro" });
+      }
+    }
+  },
   head: () => ({
     meta: [
       { title: "PathCBT — Pathology CBT for 300 & 400 Level" },
@@ -42,7 +50,6 @@ function Index() {
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[radial-gradient(circle_at_top,_rgba(145,164,255,0.14),_transparent_32%),linear-gradient(180deg,#edf4ff_0%,#f3f7ff_30%,#f7f9ff_100%)]">
-      <WelcomeScreen />
       <CursorGlow />
       {/* HERO */}
       <section className="relative min-h-[min(760px,88svh)] overflow-hidden bg-transparent backdrop-blur-[2px]">
@@ -70,9 +77,21 @@ function Index() {
             ))}
           </div>
 
-          <a href="#courses" className="glass hidden items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold md:flex">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-success" /> Exams live
-          </a>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              aria-label={menu ? "Close menu" : "Open menu"}
+              aria-expanded={menu}
+              onClick={() => setMenu((v) => !v)}
+              className="glass inline-flex h-10 w-10 items-center justify-center rounded-full md:hidden"
+            >
+              {menu ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+
+            <a href="#courses" className="glass hidden items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold md:flex">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-success" /> Exams live
+            </a>
+          </div>
         </motion.nav>
         <AnimatePresence>
           {menu && (

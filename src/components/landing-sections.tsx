@@ -2,6 +2,7 @@ import { animate, motion, useInView, useMotionValue, useScroll, useSpring, useTr
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, Clock, Keyboard, MousePointerClick, Trophy, Check } from "lucide-react";
 import sealImage from "@/assets/pathcbt-seal.jpeg";
+import { CloudScene } from "@/components/cloud-scene";
 import { courses } from "@/lib/courses";
 
 const ease = [0.22, 1, 0.36, 1] as const;
@@ -31,17 +32,29 @@ export function WelcomeScreen() {
       initial={{ opacity: 1 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-[120] grid place-items-center overflow-hidden bg-[radial-gradient(circle_at_top,_rgba(180,198,255,0.38),_transparent_38%),rgba(255,255,255,0.96)]"
+      className="fixed inset-0 z-[120] overflow-hidden bg-[radial-gradient(circle_at_top,_rgba(180,198,255,0.38),_transparent_38%),rgba(255,255,255,0.96)]"
     >
-      <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.9),_transparent_60%)]" />
+      <div aria-hidden="true" className="absolute inset-0">
+        <CloudScene />
+      </div>
+      <div aria-hidden="true" className="absolute inset-0 bg-[radial-gradient(circle_at_center,_rgba(255,255,255,0.82),_transparent_60%)]" />
 
       <motion.div
         initial={{ opacity: 0, y: 18, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, scale: 0.98 }}
         transition={{ duration: 0.7, ease }}
-        className="relative z-10 flex flex-col items-center text-center"
+        className="relative z-10 flex h-full flex-col items-center justify-center text-center"
       >
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ duration: 0.6, ease }}
+          className="mb-5"
+        >
+          <BrandSeal compact />
+        </motion.div>
+
         <motion.h1
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}

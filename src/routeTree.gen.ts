@@ -10,12 +10,18 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as IntroRouteImport } from './routes/intro'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ExamCourseRouteImport } from './routes/exam.$course'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const IntroRoute = IntroRouteImport.update({
+  id: '/intro',
+  path: '/intro',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PricingRoute = PricingRouteImport.update({
@@ -31,30 +37,34 @@ const ExamCourseRoute = ExamCourseRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/intro': typeof IntroRoute
   '/pricing': typeof PricingRoute
   '/exam/$course': typeof ExamCourseRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/intro': typeof IntroRoute
   '/pricing': typeof PricingRoute
   '/exam/$course': typeof ExamCourseRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/intro': typeof IntroRoute
   '/pricing': typeof PricingRoute
   '/exam/$course': typeof ExamCourseRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/pricing' | '/exam/$course'
+  fullPaths: '/' | '/intro' | '/pricing' | '/exam/$course'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/pricing' | '/exam/$course'
-  id: '__root__' | '/' | '/pricing' | '/exam/$course'
+  to: '/' | '/intro' | '/pricing' | '/exam/$course'
+  id: '__root__' | '/' | '/intro' | '/pricing' | '/exam/$course'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  IntroRoute: typeof IntroRoute
   PricingRoute: typeof PricingRoute
   ExamCourseRoute: typeof ExamCourseRoute
 }
@@ -66,6 +76,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/intro': {
+      id: '/intro'
+      path: '/intro'
+      fullPath: '/intro'
+      preLoaderRoute: typeof IntroRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/pricing': {
@@ -87,6 +104,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  IntroRoute: IntroRoute,
   PricingRoute: PricingRoute,
   ExamCourseRoute: ExamCourseRoute,
 }
