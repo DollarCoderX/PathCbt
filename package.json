@@ -11,7 +11,10 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "electron:dev": "concurrently -k \"vite dev --host 0.0.0.0 --port 4173\" \"wait-on http://127.0.0.1:4173 && electron electron/main.js\"",
+    "electron:build": "bun run build && electron-builder --config electron-builder.config.cjs && node scripts/copy-electron-artifact.cjs",
+    "electron:package": "bun run electron:build"
   },
   "overrides": {
     "rolldown": "1.2.1"
@@ -80,6 +83,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "buffer-from": "^1.1.2",
     "concurrently": "^10.0.7",
     "electron": "^45.2.3",
     "electron-builder": "^26.18.0",

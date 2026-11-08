@@ -209,8 +209,8 @@ function Index() {
             {[
               { name: "Android", tag: "Coming soon", accent: "bg-success/10 text-success" },
               { name: "iOS", tag: "Coming soon", accent: "bg-primary/10 text-primary" },
-              { name: "Windows 10+", tag: "Coming soon", accent: "bg-amber-500/10 text-amber-600 dark:text-amber-400" },
-            ].map(({ name, tag, accent }) => (
+              { name: "Windows 10+", tag: "Desktop app", accent: "bg-amber-500/10 text-amber-600 dark:text-amber-400", download: "/downloads/PathCBT-Windows-Setup.exe" },
+            ].map(({ name, tag, accent, download }) => (
               <div key={name} className="rounded-[1.5rem] border border-border bg-card/70 p-5">
                 <div className="flex items-center justify-between">
                   <div className="font-display text-xl font-bold">{name}</div>
@@ -219,6 +219,11 @@ function Index() {
                 <p className="mt-3 text-sm text-muted-foreground">
                   Optimised for mobile and desktop revision, with a native experience built for exam prep.
                 </p>
+                {download && (
+                  <a href={download} download className="mt-4 inline-flex items-center rounded-full bg-foreground px-4 py-2 text-xs font-semibold text-background">
+                    Download EXE
+                  </a>
+                )}
               </div>
             ))}
           </div>
