@@ -113,7 +113,7 @@ export function Stats() {
   const stats = [
     { v: courses.length, s: "", l: "Courses" },
     { v: total, s: "+", l: "Exam questions" },
-    { v: 2, s: "", l: "Levels covered" },
+    { v: 3, s: "", l: "Difficulty levels" },
     { v: 100, s: "%", l: "Instant feedback" },
   ];
   return (
@@ -159,7 +159,7 @@ function PhoneDemo() {
     >
       <div className="mx-auto mb-4 h-5 w-24 rounded-full bg-foreground" />
       <div className="flex items-center justify-between text-[10px] font-bold">
-        <span className="text-primary">PATH 302 · Q4</span>
+        <span className="text-primary">Cellular & General Pathology · Q4</span>
         <span className="flex items-center gap-1 rounded-full bg-card px-2 py-1 shadow-soft"><Clock className="h-3 w-3" />08:42</span>
       </div>
       <div className="mt-2 h-1 overflow-hidden rounded-full bg-secondary">

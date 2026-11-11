@@ -2,9 +2,24 @@ import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "framer-motion";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, Clock, Flag } from "lucide-react";
-import { getCourse } from "@/lib/courses";
+import { difficultyLevels, getCourse, questionFormats, type DifficultyLevel, type QuestionFormat } from "@/lib/courses";
+
+function isQuestionFormat(value: unknown): value is QuestionFormat {
+  return questionFormats.some((format) => format.value === value);
+}
+
+function isDifficultyLevel(value: unknown): value is DifficultyLevel {
+  return difficultyLevels.some((level) => level === value);
+}
 
 export const Route = createFileRoute("/exam/$course")({
+  validateSearch: (search: Record<string, unknown>) => {
+    const parsedDifficulty = Number(search["difficulty"]);
+    return {
+      format: isQuestionFormat(search["format"]) ? search["format"] : "mcq",
+      difficulty: isDifficultyLevel(parsedDifficulty) ? parsedDifficulty : 1,
+    };
+  },
   loader: ({ params }) => {
     const course = getCourse(params.course);
     if (!course) throw notFound();
@@ -12,10 +27,10 @@ export const Route = createFileRoute("/exam/$course")({
   },
   head: ({ loaderData }) => ({
     meta: [
-      { title: loaderData ? `${loaderData.course.code} CBT — PathCBT` : "Exam — PathCBT" },
-      { name: "description", content: loaderData ? `Timed CBT for ${loaderData.course.code}: ${loaderData.course.title}.` : "Timed CBT exam." },
-      { property: "og:title", content: loaderData ? `${loaderData.course.code} CBT` : "PathCBT Exam" },
-      { property: "og:description", content: loaderData ? `University examination for ${loaderData.course.code}: ${loaderData.course.title}.` : "University computer-based examination." },
+      { title: loaderData ? `${loaderData.course.title} CBT — PathCBT` : "Exam — PathCBT" },
+      { name: "description", content: loaderData ? `Timed MCQ exam for ${loaderData.course.title}.` : "Timed CBT exam." },
+      { property: "og:title", content: loaderData ? `${loaderData.course.title} CBT` : "PathCBT Exam" },
+      { property: "og:description", content: loaderData ? `University examination for ${loaderData.course.title}.` : "University computer-based examination." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -36,6 +51,8 @@ export function shouldTerminateExamOnVisibility(
 
 function Exam() {
   const { course } = Route.useLoaderData();
+  const { format, difficulty } = Route.useSearch();
+  const formatLabel = questionFormats.find((item) => item.value === format)?.label ?? "MCQ";
   const total = course.minutes * 60;
   const [stage, setStage] = useState<"intro" | "exam" | "done">("intro");
   const [idx, setIdx] = useState(0);
@@ -106,6 +123,34 @@ function Exam() {
   const answered = answers.filter((a) => a !== null).length;
 
 
+  if (format !== "mcq") {
+    return (
+      <div className="min-h-screen px-4 py-6 md:px-8">
+        <div className="mx-auto max-w-2xl">
+          <header className="glass mb-6 flex items-center justify-between rounded-full px-3 py-2">
+            <Link to="/" hash="courses" className="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground">
+              <ArrowLeft className="h-4 w-4" /> Courses
+            </Link>
+            <span className="px-3 text-center text-sm font-semibold">{course.title}</span>
+          </header>
+          <div className="glass rounded-[2rem] p-8 text-center">
+            <span className="rounded-full bg-accent px-3 py-1 text-xs font-bold uppercase tracking-wider text-accent-foreground">{formatLabel} · Level {difficulty}</span>
+            <h1 className="mt-5 font-display text-3xl font-bold">{formatLabel} exams are coming soon</h1>
+            <p className="mt-3 text-muted-foreground">This course format is not available yet. Choose MCQ to practise with the current sample question bank.</p>
+            <Link
+              to="/exam/$course"
+              params={{ course: course.slug }}
+              search={{ format: "mcq", difficulty }}
+              className="mt-6 inline-flex rounded-full bg-gradient-primary px-6 py-3 font-semibold text-primary-foreground shadow-glow"
+            >
+              Open MCQ · Level {difficulty}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen px-4 py-6 md:px-8">
       <div className="mx-auto max-w-5xl">
@@ -113,7 +158,7 @@ function Exam() {
           <Link to="/" className="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground">
             <ArrowLeft className="h-4 w-4" /> Courses
           </Link>
-          <div className="text-center"><div className="font-display text-sm font-semibold">{course.code}</div></div>
+          <div className="text-center"><div className="font-display text-sm font-semibold">{course.title}</div></div>
           {stage === "exam" ? (
             <motion.div
               animate={left < 60 ? { scale: [1, 1.08, 1] } : {}}
@@ -135,10 +180,11 @@ function Exam() {
           {stage === "intro" && (
             <motion.div key="intro" initial={{ opacity: 0, scale: 0.95, y: 30 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -30 }} transition={{ ease, duration: 0.6 }} className="glass mx-auto max-w-lg rounded-[2rem] p-8 text-center">
               <motion.div initial={{ rotate: -20, scale: 0 }} animate={{ rotate: 0, scale: 1 }} transition={{ type: "spring", delay: 0.2 }} className="mx-auto mb-6 grid h-20 w-20 place-items-center rounded-[1.75rem] bg-gradient-primary font-display text-xl font-bold text-primary-foreground shadow-glow">
-                {course.level}
+                L{difficulty}
               </motion.div>
-              <h1 className="font-display text-3xl font-bold">{course.code}</h1>
-              <p className="mt-1 text-muted-foreground">{course.title}</p>
+              <h1 className="font-display text-3xl font-bold">{course.title}</h1>
+              <p className="mt-1 text-muted-foreground">{formatLabel} · Level {difficulty}</p>
+              <p className="mt-3 text-xs text-muted-foreground">Sample MCQ questions are currently shared across levels while difficulty-specific banks are prepared.</p>
               <div className="mt-8 grid grid-cols-3 gap-3">
                 {[["Questions", course.questions.length], ["Minutes", course.minutes], ["Pass", "50%"]].map(([k, v], i) => (
                   <motion.div key={k} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 + i * 0.1 }} className="rounded-2xl bg-secondary p-4">
@@ -330,7 +376,7 @@ function Results({ score, answers, integrityFailed = false }: { score: number; a
         <motion.h2 initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", delay: 1.2 }} className="mt-6 font-display text-2xl font-bold">
           {integrityFailed ? "Exam terminated" : "Exam submitted ✓"}
         </motion.h2>
-        <p className="mt-1 text-muted-foreground">{course.code}</p>
+        <p className="mt-1 text-muted-foreground">{course.title} · Level {Route.useSearch().difficulty}</p>
         <p className="text-sm text-muted-foreground">
           {integrityFailed
             ? "You switched away from the tab, so the test was ended and marked as a fail."

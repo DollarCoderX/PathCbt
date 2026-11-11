@@ -1,13 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { ArrowLeft, Copy } from "lucide-react";
+import { courses } from "@/lib/courses";
 
 export const Route = createFileRoute("/pricing")({
   component: PricingPage,
 });
 
 function PricingPage() {
-  const [selectedCourses, setSelectedCourses] = useState<string[]>(["PATH 302"]);
+  const [selectedCourses, setSelectedCourses] = useState<string[]>(["Cellular and General Pathology"]);
   const [coverage, setCoverage] = useState<"all" | "single">("all");
   const [duration, setDuration] = useState<"6" | "12">("6");
 
@@ -43,15 +44,7 @@ function PricingPage() {
             <div>
               <p className="mb-3 text-base font-semibold text-foreground">Courses</p>
               <div className="grid grid-cols-2 gap-3">
-                {[
-                  "PATH 302",
-                  "PATH 304",
-                  "PATH 306",
-                  "PATH 401",
-                  "PATH 402",
-                  "PATH 403",
-                  "PATH 404",
-                ].map((course) => {
+                {courses.map(({ title: course }) => {
                   const active = selectedCourses.includes(course);
                   return (
                     <button

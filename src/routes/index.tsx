@@ -3,8 +3,7 @@ import { AnimatePresence, motion, useScroll, useTransform } from "framer-motion"
 import { useMemo, useState } from "react";
 import { ArrowRight, Clock, Copy, ListChecks, Sparkles, ShieldCheck, Timer, BarChart3 } from "lucide-react";
 import { CloudScene } from "@/components/cloud-scene";
-import { Button } from "@/components/ui/button";
-import { courses } from "@/lib/courses";
+import { courses, difficultyLevels, questionFormats, type DifficultyLevel, type QuestionFormat } from "@/lib/courses";
 import { BrandSeal, CursorGlow, Stats, Steps } from "@/components/landing-sections";
 import { Menu, X } from "lucide-react";
 
@@ -19,8 +18,8 @@ export const Route = createFileRoute("/")({
   },
   head: () => ({
     meta: [
-      { title: "PathCBT — Pathology CBT for 300 & 400 Level" },
-      { name: "description", content: "Official computer-based tests for PATH 302, 304, 306, 401, 403, 404 and PATH 402." },
+      { title: "PathCBT — Pathology CBT" },
+      { name: "description", content: "Practice Cellular and General Pathology or Systemic Pathology with MCQ, Essay and Practical formats across three difficulty levels." },
       { property: "og:title", content: "PathCBT — Pathology Computer Based Tests" },
       { property: "og:description", content: "Timed university CBT exams for 300 & 400 level students." },
       { property: "og:type", content: "website" },
@@ -33,14 +32,14 @@ export const Route = createFileRoute("/")({
 const ease = [0.22, 1, 0.36, 1] as const;
 
 function Index() {
-  const [level, setLevel] = useState<300 | 400>(300);
   const [menu, setMenu] = useState(false);
-  const [selectedCourses, setSelectedCourses] = useState<string[]>(["PATH 302"]);
+  const [selectedCourses, setSelectedCourses] = useState<string[]>(["Cellular and General Pathology"]);
+  const [format, setFormat] = useState<QuestionFormat>("mcq");
+  const [difficulty, setDifficulty] = useState<DifficultyLevel>(1);
   const [coverage, setCoverage] = useState<"all" | "single">("all");
   const [duration, setDuration] = useState<"6" | "12">("6");
   const { scrollY } = useScroll();
   const heroFade = useTransform(scrollY, [0, 400], [1, 0.2]);
-  const list = courses.filter((c) => c.level === level);
   const price = useMemo(() => {
     const count = Math.max(selectedCourses.length, 1);
     const base = coverage === "all" ? 2000 : 1200;
@@ -259,15 +258,7 @@ function Index() {
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                {[
-                  "PATH 302",
-                  "PATH 304",
-                  "PATH 306",
-                  "PATH 401",
-                  "PATH 402",
-                  "PATH 403",
-                  "PATH 404",
-                ].map((course) => {
+                {courses.map(({ title: course }) => {
                   const active = selectedCourses.includes(course);
                   return (
                     <motion.button
@@ -358,20 +349,48 @@ function Index() {
           <motion.h2 initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className="font-display text-3xl font-bold md:text-5xl">
             Choose your course
           </motion.h2>
-          <div className="glass relative flex rounded-full p-1">
-            {([300, 400] as const).map((l) => (
-              <Button variant="ghost" key={l} onClick={() => setLevel(l)} aria-pressed={level === l} className="relative z-10 h-11 rounded-full px-6 sm:px-8 text-sm font-semibold">
-                {level === l && (
-                  <motion.span layoutId="seg" transition={{ type: "spring", stiffness: 400, damping: 30 }} className="absolute inset-0 -z-10 rounded-full bg-card shadow-soft" />
-                )}
-                <span className={level === l ? "text-foreground" : "text-muted-foreground"}>{l} Level</span>
-              </Button>
-            ))}
+          <div className="grid w-full max-w-3xl gap-6 text-left sm:grid-cols-2">
+            <div>
+              <p className="mb-3 text-center text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground">Question format</p>
+              <div className="flex flex-wrap justify-center gap-2">
+                {questionFormats.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    disabled={!option.available}
+                    aria-pressed={format === option.value}
+                    onClick={() => setFormat(option.value)}
+                    className={`rounded-full border px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${format === option.value ? "border-foreground bg-foreground text-background" : "border-border bg-card/60 text-foreground"}`}
+                  >
+                    {option.label}{!option.available && <span className="ml-1.5 text-[10px] font-medium">Coming soon</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-3 text-center text-xs font-bold uppercase tracking-[0.18em] text-muted-foreground">Difficulty level</p>
+              <div className="flex justify-center gap-2">
+                {difficultyLevels.map((level) => (
+                  <button
+                    key={level}
+                    type="button"
+                    aria-pressed={difficulty === level}
+                    onClick={() => setDifficulty(level)}
+                    className={`rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${difficulty === level ? "border-foreground bg-foreground text-background" : "border-border bg-card/60 text-foreground"}`}
+                  >
+                    Level {level}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
+          <p className="max-w-2xl text-xs text-muted-foreground">
+            Essay and Practical exams are coming soon. Current sample MCQs are not yet separated into difficulty-specific question banks.
+          </p>
         </div>
 
-        <motion.div layout className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {list.map((c, i) => (
+        <motion.div layout className="grid gap-5 sm:grid-cols-2">
+          {courses.map((c, i) => (
             <motion.div
               key={c.slug}
               layout
@@ -383,11 +402,11 @@ function Index() {
               <Link
                 to="/exam/$course"
                 params={{ course: c.slug }}
+                search={{ format, difficulty }}
                 className="glass group relative block overflow-hidden rounded-lg p-6"
               >
-                <span className="rounded-full bg-accent px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-accent-foreground">{c.level} lvl</span>
-                <h3 className="mt-5 font-display text-2xl font-bold">{c.code}</h3>
-                <p className="mt-1 text-sm text-muted-foreground">{c.title}</p>
+                <span className="rounded-full bg-accent px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-accent-foreground">{format === "mcq" ? "MCQ" : format} · Level {difficulty}</span>
+                <h3 className="mt-5 font-display text-2xl font-bold">{c.title}</h3>
                 <div className="mt-6 flex items-center justify-between text-xs text-muted-foreground">
                   <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" />{c.minutes} min</span>
                   <span>{c.questions.length} Qs</span>
