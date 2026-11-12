@@ -10,6 +10,8 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AccountRouteImport } from './routes/account'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as IntroRouteImport } from './routes/intro'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as ExamCourseRouteImport } from './routes/exam.$course'
@@ -17,6 +19,16 @@ import { Route as ExamCourseRouteImport } from './routes/exam.$course'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountRoute = AccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const IntroRoute = IntroRouteImport.update({
@@ -37,12 +49,16 @@ const ExamCourseRoute = ExamCourseRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
+  '/admin': typeof AdminRoute
   '/intro': typeof IntroRoute
   '/pricing': typeof PricingRoute
   '/exam/$course': typeof ExamCourseRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
+  '/admin': typeof AdminRoute
   '/intro': typeof IntroRoute
   '/pricing': typeof PricingRoute
   '/exam/$course': typeof ExamCourseRoute
@@ -50,20 +66,32 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/account': typeof AccountRoute
+  '/admin': typeof AdminRoute
   '/intro': typeof IntroRoute
   '/pricing': typeof PricingRoute
   '/exam/$course': typeof ExamCourseRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/intro' | '/pricing' | '/exam/$course'
+  fullPaths:
+    '/' | '/account' | '/admin' | '/intro' | '/pricing' | '/exam/$course'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/intro' | '/pricing' | '/exam/$course'
-  id: '__root__' | '/' | '/intro' | '/pricing' | '/exam/$course'
+  to: '/' | '/account' | '/admin' | '/intro' | '/pricing' | '/exam/$course'
+  id:
+    | '__root__'
+    | '/'
+    | '/account'
+    | '/admin'
+    | '/intro'
+    | '/pricing'
+    | '/exam/$course'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AccountRoute: typeof AccountRoute
+  AdminRoute: typeof AdminRoute
   IntroRoute: typeof IntroRoute
   PricingRoute: typeof PricingRoute
   ExamCourseRoute: typeof ExamCourseRoute
@@ -76,6 +104,20 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/account': {
+      id: '/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AccountRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/intro': {
@@ -104,6 +146,8 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AccountRoute: AccountRoute,
+  AdminRoute: AdminRoute,
   IntroRoute: IntroRoute,
   PricingRoute: PricingRoute,
   ExamCourseRoute: ExamCourseRoute,

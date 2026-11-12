@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
 import { ArrowLeft, BookOpen, Check, ClipboardCheck, CreditCard, FileUp, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Trash2, Users } from "lucide-react";
 import { courses, difficultyLevels, questionFormats, type DifficultyLevel, type QuestionFormat } from "@/lib/courses";
@@ -24,7 +24,7 @@ export const Route = createFileRoute("/admin")({
   component: AdminPage,
 });
 
-type Dashboard = NonNullable<ReturnType<typeof Route.useLoaderData>["dashboard"]>;
+type Dashboard = Awaited<ReturnType<typeof getAdminDashboard>>;
 type AdminTab = "questions" | "access" | "payments" | "reviews" | "students";
 
 function AdminPage() {
@@ -34,12 +34,9 @@ function AdminPage() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const router = useRouter();
-
   const reload = async () => {
     const result = await getAdminDashboard();
     setDashboard(result);
-    await router.invalidate();
   };
 
   const perform = async (action: () => Promise<unknown>, successMessage: string): Promise<boolean> => {

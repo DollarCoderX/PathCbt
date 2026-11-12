@@ -43,40 +43,41 @@ function parseRows(csv: string) {
 }
 
 function normalizeQuestion(raw: Record<string, unknown>, rowNumber: number): ImportedQuestion {
-  const title = typeof raw["course"] === "string" ? raw["course"] : "";
-  const courseSlug = typeof raw["courseSlug"] === "string"
-    ? raw["courseSlug"]
+  const fields = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key.trim().toLowerCase(), value]));
+  const title = typeof fields["course"] === "string" ? fields["course"] : "";
+  const courseSlug = typeof fields["courseslug"] === "string"
+    ? fields["courseslug"]
     : courses.find((course) => course.title.toLowerCase() === title.toLowerCase())?.slug;
   if (!courseSlug || !courses.some((course) => course.slug === courseSlug)) {
     throw new Error(`Row ${rowNumber}: choose a valid course or courseSlug.`);
   }
 
-  const rawFormat = String(raw["format"] ?? "").trim().toLowerCase();
+  const rawFormat = String(fields["format"] ?? "").trim().toLowerCase();
   const format = questionFormats.find((item) =>
     item.value === rawFormat || item.label.toLowerCase() === rawFormat,
   )?.value;
   if (!format) throw new Error(`Row ${rowNumber}: format must be MCQ, Essay, or Practicals.`);
 
-  const difficultyValue = Number(String(raw["difficulty"] ?? "").replace(/^level\s*/i, ""));
+  const difficultyValue = Number(String(fields["difficulty"] ?? "").replace(/^level\s*/i, ""));
   const difficulty = difficultyLevels.find((level) => level === difficultyValue);
   if (!difficulty) {
     throw new Error(`Row ${rowNumber}: difficulty must be Level 1, Level 2, or Level 3.`);
   }
 
-  const prompt = String(raw["question"] ?? raw["prompt"] ?? "").trim();
+  const prompt = String(fields["question"] ?? fields["prompt"] ?? "").trim();
   if (prompt.length < 5 || prompt.length > 5000) {
     throw new Error(`Row ${rowNumber}: question text must be between 5 and 5000 characters.`);
   }
 
-  const rawOptions = raw["options"];
+  const rawOptions = fields["options"];
   const options = Array.isArray(rawOptions)
     ? rawOptions.map((option) => String(option).trim()).filter(Boolean)
     : typeof rawOptions === "string"
       ? rawOptions.split("|").map((option) => option.trim()).filter(Boolean)
       : [];
-  const rawAnswer = raw["answerIndex"] ?? raw["correctAnswer"] ?? raw["answer"];
+  const rawAnswer = fields["answerindex"] ?? fields["correctanswer"] ?? fields["answer"];
   let answerIndex: number | null = null;
-  let modelAnswer = String(raw["modelAnswer"] ?? raw["answer"] ?? raw["correctAnswer"] ?? "").trim();
+  let modelAnswer = String(fields["modelanswer"] ?? fields["answer"] ?? fields["correctanswer"] ?? "").trim();
 
   if (format === "mcq") {
     if (options.length < 2) throw new Error(`Row ${rowNumber}: MCQs need options separated by |.`);
@@ -120,7 +121,7 @@ export function parseQuestionFile(content: string, fileName: string): ImportedQu
     );
     if (rows.length !== parsed.length) throw new Error("Every question in the JSON file must be an object.");
   } else if (fileName.toLowerCase().endsWith(".csv")) {
-    const [headerRow, ...dataRows] = parseRows(content);
+    const [headerRow, ...dataRows] = parseRows(content.replace(/^\uFEFF/, ""));
     if (!headerRow) throw new Error("CSV file is empty.");
     const headers = headerRow.map((header) => header.trim().toLowerCase());
     rows = dataRows.map((values) => Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""])));

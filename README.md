@@ -16,7 +16,8 @@ Requirements: Node.js 22 or later, npm, and a MongoDB database.
    - `MONGODB_URI` to your MongoDB connection string.
    - `MONGODB_DB` to the database name (for example, `pathcbt`).
    - `SESSION_SECRET` to a fresh random value of at least 32 characters. Generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
-   - `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the first admin account. Use a unique password with at least 12 characters.
+   - `ADMIN_EMAIL` is prefilled with `pathwaycbt@me.com`; change it if needed.
+   - `ADMIN_PASSWORD` for the first admin account. Use a private, unique password with at least 12 characters; do not use the email address as the password.
 
    Keep `.env` private. Never commit it, paste database credentials into chat, or use a MongoDB user with broader privileges than the app needs.
 

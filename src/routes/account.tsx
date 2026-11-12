@@ -191,8 +191,9 @@ function AccountPage() {
                       {option.questionCount} {option.questionCount === 1 ? "question" : "questions"}
                       {!option.isFree && ` · NGN ${option.priceNaira.toLocaleString()}`}
                     </p>
-                    {option.hasAccess ? (
-                      option.questionCount > 0 ? (
+                    {option.questionCount === 0 ? (
+                      <p className="mt-5 rounded-xl bg-slate-50 p-3 text-xs text-muted-foreground">Questions are being prepared for this level and format.</p>
+                    ) : option.hasAccess ? (
                         <Link
                           to="/exam/$course"
                           params={{ course: option.courseSlug }}
@@ -201,9 +202,6 @@ function AccountPage() {
                         >
                           Start practice <ArrowRight className="h-4 w-4" />
                         </Link>
-                      ) : (
-                        <p className="mt-5 rounded-xl bg-slate-50 p-3 text-xs text-muted-foreground">Questions are being prepared for this level and format.</p>
-                      )
                     ) : (
                       <button
                         type="button"

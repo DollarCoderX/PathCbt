@@ -1,5 +1,4 @@
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
 import { createServerFn } from "@tanstack/react-start";
 import {
   clearSession,
@@ -79,10 +78,13 @@ type SessionData = { userId?: string };
 
 type AdminQuestion = Omit<PortalQuestion, "createdAt"> & { createdAt: string };
 
-const scrypt = promisify(scryptCallback);
 const emailSchema = z.string().trim().email().max(254).transform((value) => value.toLowerCase());
 const formatSchema = z.enum(["mcq", "essay", "practicals"]);
 const difficultySchema = z.union([z.literal(1), z.literal(2), z.literal(3)]);
+const courseSlugSchema = z.string().refine(
+  (slug) => courses.some((course) => course.slug === slug),
+  "Choose a valid course.",
+);
 
 let clientPromise: Promise<MongoClient> | undefined;
 let indexesPromise: Promise<void> | undefined;
@@ -153,14 +155,22 @@ async function initializeDatabase(db: Db) {
 }
 
 async function makePasswordHash(password: string, salt: string) {
-  return Buffer.from(await scrypt(password, salt, 64)).toString("hex");
+  const derivedKey = await new Promise<Buffer>((resolve, reject) => {
+    scryptCallback(password, salt, 64, (error, key) => {
+      if (error) reject(error);
+      else resolve(key);
+    });
+  });
+  return derivedKey.toString("hex");
 }
 
 async function validatePassword(password: string, user?: UserDocument) {
   const salt = user?.passwordSalt ?? "pathcbt-fixed-dummy-salt";
   const expected = user?.passwordHash ?? "0".repeat(128);
   const actual = await makePasswordHash(password, salt);
-  const matches = timingSafeEqual(Buffer.from(actual, "hex"), Buffer.from(expected, "hex"));
+  const actualBytes = Buffer.from(actual, "hex");
+  const expectedBytes = Buffer.from(expected, "hex");
+  const matches = actualBytes.length === expectedBytes.length && timingSafeEqual(actualBytes, expectedBytes);
   return Boolean(user && matches);
 }
 
@@ -239,7 +249,7 @@ const registerSchema = z.object({
 });
 
 export const registerStudent = createServerFn({ method: "POST" })
-  .validator((data: unknown) => registerSchema.parse(data))
+  .validator(registerSchema)
   .handler(async ({ data }) => {
     const db = await getDb();
     const salt = randomBytes(16).toString("hex");
@@ -263,16 +273,17 @@ export const registerStudent = createServerFn({ method: "POST" })
   });
 
 export const signIn = createServerFn({ method: "POST" })
-  .validator((data: unknown) => registerSchema.parse(data))
+  .validator(registerSchema)
   .handler(async ({ data }) => {
     const db = await getDb();
     const user = await db.collection<UserDocument>("users").findOne({ email: data.email });
     if (!(await validatePassword(data.password, user ?? undefined))) {
       throw new Error("Email or password is incorrect.");
     }
+    if (!user) throw new Error("Email or password is incorrect.");
     const session = await useSession<SessionData>(getSessionConfig());
-    await session.update({ userId: user?._id.toHexString() });
-    return { user: { email: user?.email ?? "", role: user?.role ?? "student" } };
+    await session.update({ userId: user._id.toHexString() });
+    return { user: { email: user.email, role: user.role } };
   });
 
 export const signOut = createServerFn({ method: "POST" }).handler(async () => {
@@ -298,7 +309,7 @@ export const getPortalSnapshot = createServerFn({ method: "GET" }).handler(async
 });
 
 const questionInputSchema = z.object({
-  courseSlug: z.string().refine((slug) => courses.some((course) => course.slug === slug), "Choose a valid course."),
+  courseSlug: courseSlugSchema,
   format: formatSchema,
   difficulty: difficultySchema,
   prompt: z.string().trim().min(5).max(5000),
@@ -317,9 +328,10 @@ const questionInputSchema = z.object({
     context.addIssue({ code: "custom", path: ["options"], message: "Only MCQs can have multiple-choice options." });
   }
 });
+const questionArraySchema = z.array(questionInputSchema).min(1).max(500);
 
 export const saveAdminQuestions = createServerFn({ method: "POST" })
-  .validator((data: unknown) => z.array(questionInputSchema).min(1).max(500).parse(data))
+  .validator(questionArraySchema)
   .handler(async ({ data }) => {
     const db = await getDb();
     await requireAdmin(db);
@@ -404,15 +416,19 @@ export const getAdminDashboard = createServerFn({ method: "GET" }).handler(async
 });
 
 const policyInputSchema = z.object({
-  courseSlug: questionInputSchema.shape.courseSlug,
+  courseSlug: courseSlugSchema,
   format: formatSchema,
   difficulty: difficultySchema,
   isFree: z.boolean(),
   priceNaira: z.number().int().min(0).max(100000000),
+}).superRefine((policy, context) => {
+  if (!policy.isFree && policy.priceNaira < 1) {
+    context.addIssue({ code: "custom", path: ["priceNaira"], message: "Paid access must have a price greater than zero." });
+  }
 });
 
 export const updateAccessPolicy = createServerFn({ method: "POST" })
-  .validator((data: unknown) => policyInputSchema.parse(data))
+  .validator(policyInputSchema)
   .handler(async ({ data }) => {
     const db = await getDb();
     await requireAdmin(db);
@@ -435,14 +451,14 @@ export const updateAccessPolicy = createServerFn({ method: "POST" })
 
 const studentAccessSchema = z.object({
   email: emailSchema,
-  courseSlug: questionInputSchema.shape.courseSlug,
+  courseSlug: courseSlugSchema,
   format: formatSchema,
   difficulty: difficultySchema,
   hasAccess: z.boolean(),
 });
 
 export const setStudentAccess = createServerFn({ method: "POST" })
-  .validator((data: unknown) => studentAccessSchema.parse(data))
+  .validator(studentAccessSchema)
   .handler(async ({ data }) => {
     const db = await getDb();
     const admin = await requireAdmin(db);
@@ -467,18 +483,24 @@ export const setStudentAccess = createServerFn({ method: "POST" })
   });
 
 const paymentInputSchema = z.object({
-  courseSlug: questionInputSchema.shape.courseSlug,
+  courseSlug: courseSlugSchema,
   format: formatSchema,
   difficulty: difficultySchema,
 });
 
 export const createPaymentRequest = createServerFn({ method: "POST" })
-  .validator((data: unknown) => paymentInputSchema.parse(data))
+  .validator(paymentInputSchema)
   .handler(async ({ data }) => {
     const db = await getDb();
     const auth = await requireUser(db);
     const difficulty = data.difficulty;
     const key = accessKey(data.courseSlug, data.format, difficulty);
+    const questionCount = await db.collection<QuestionDocument>("questions").countDocuments({
+      courseSlug: data.courseSlug,
+      format: data.format,
+      difficulty,
+    });
+    if (questionCount === 0) throw new Error("Questions are not available for this exam yet.");
     const policy = await db.collection<AccessDocument>("access").findOne({ _id: key }) ??
       defaultAccess(data.courseSlug, data.format, difficulty);
     const existing = await db.collection<EntitlementDocument>("entitlements").findOne({
@@ -525,7 +547,7 @@ const reviewPaymentSchema = z.object({
 });
 
 export const reviewPayment = createServerFn({ method: "POST" })
-  .validator((data: unknown) => reviewPaymentSchema.parse(data))
+  .validator(reviewPaymentSchema)
   .handler(async ({ data }) => {
     const db = await getDb();
     const admin = await requireAdmin(db);
@@ -559,7 +581,7 @@ const reviewSubmissionSchema = z.object({
 });
 
 export const reviewWrittenSubmission = createServerFn({ method: "POST" })
-  .validator((data: unknown) => reviewSubmissionSchema.parse(data))
+  .validator(reviewSubmissionSchema)
   .handler(async ({ data }) => {
     const db = await getDb();
     const admin = await requireAdmin(db);
@@ -580,13 +602,13 @@ export const reviewWrittenSubmission = createServerFn({ method: "POST" })
   });
 
 const examInputSchema = z.object({
-  courseSlug: questionInputSchema.shape.courseSlug,
+  courseSlug: courseSlugSchema,
   format: formatSchema,
   difficulty: difficultySchema,
 });
 
 export const startStudentExam = createServerFn({ method: "POST" })
-  .validator((data: unknown) => examInputSchema.parse(data))
+  .validator(examInputSchema)
   .handler(async ({ data }) => {
     const db = await getDb();
     const auth = await requireUser(db);
@@ -645,7 +667,7 @@ const submitExamSchema = z.object({
 });
 
 export const submitStudentExam = createServerFn({ method: "POST" })
-  .validator((data: unknown) => submitExamSchema.parse(data))
+  .validator(submitExamSchema)
   .handler(async ({ data }) => {
     const db = await getDb();
     const auth = await requireUser(db);
@@ -655,9 +677,9 @@ export const submitStudentExam = createServerFn({ method: "POST" })
       userId: auth.userId,
       status: "active",
     });
-    if (!attempt || !Array.isArray(attempt.questionIds)) throw new Error("This exam is not active.");
+    if (!attempt || !Array.isArray(attempt["questionIds"])) throw new Error("This exam is not active.");
     const submittedIds = new Set(data.answers.map((item) => item.questionId));
-    const allowedIds = attempt.questionIds.map((id: ObjectId) => id.toHexString());
+    const allowedIds = attempt["questionIds"].map((id: ObjectId) => id.toHexString());
     if (submittedIds.size !== allowedIds.length || allowedIds.some((id: string) => !submittedIds.has(id))) {
       throw new Error("The submitted answers do not match this exam.");
     }
@@ -689,8 +711,12 @@ export const submitStudentExam = createServerFn({ method: "POST" })
     return { correct, autoGradable, needsReview };
   });
 
+const questionIdSchema = z.object({
+  questionId: z.string().refine(ObjectId.isValid),
+});
+
 export const deleteAdminQuestion = createServerFn({ method: "POST" })
-  .validator((data: unknown) => z.object({ questionId: z.string().refine(ObjectId.isValid) }).parse(data))
+  .validator(questionIdSchema)
   .handler(async ({ data }) => {
     const db = await getDb();
     await requireAdmin(db);

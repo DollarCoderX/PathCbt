@@ -80,7 +80,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "PathCBT — Computer Based Tests" },
-      { name: "description", content: "University CBT exam portal for 300 & 400 level pathology students." },
+      { name: "description", content: "Pathology practice exams for Cellular and General Pathology and Systemic Pathology students." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

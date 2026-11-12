@@ -21,7 +21,7 @@ export const Route = createFileRoute("/")({
       { title: "PathCBT — Pathology CBT" },
       { name: "description", content: "Practice Cellular and General Pathology or Systemic Pathology with MCQ, Essay and Practical formats across three difficulty levels." },
       { property: "og:title", content: "PathCBT — Pathology Computer Based Tests" },
-      { property: "og:description", content: "Timed university CBT exams for 300 & 400 level students." },
+      { property: "og:description", content: "MCQ, essay and practical pathology exams with three difficulty levels." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -158,7 +158,7 @@ function Index() {
           {[
             { I: Timer, t: "Real timer", d: "Auto-submits when the clock hits zero." },
             { I: ListChecks, t: "Question map", d: "Jump, flag and review any question." },
-            { I: BarChart3, t: "Instant score", d: "See corrections the moment you submit." },
+            { I: BarChart3, t: "Clear feedback", d: "MCQs are scored automatically; written work is reviewed." },
           ].map(({ I, t, d }, i) => (
             <motion.div
               key={t}

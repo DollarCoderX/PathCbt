@@ -11,6 +11,7 @@ export const Route = createFileRoute("/exam/$course")({
     const difficulty = difficultyLevels.find((level) => level === parsedLevel) ?? 1;
     return { format, difficulty };
   },
+  loaderDeps: ({ search }) => ({ format: search.format, difficulty: search.difficulty }),
   loader: async ({ params, deps }) => {
     const course = getCourse(params.course);
     if (!course) throw notFound();
@@ -58,7 +59,6 @@ function ExamPage() {
   const formatLabel = questionFormats.find((item) => item.value === format)?.label ?? "MCQ";
   const question = exam?.questions[index];
   const answeredCount = exam?.questions.filter((item) => answers[item.id] !== null && answers[item.id] !== undefined && answers[item.id] !== "").length ?? 0;
-  const questionCount = exam?.questions.length ?? access?.questionCount ?? 0;
 
   const submit = async (failed = false) => {
     if (!exam || busy) return;
@@ -226,7 +226,7 @@ function ExamPage() {
                 <textarea
                   rows={9}
                   maxLength={10000}
-                  value={typeof answers[question.id] === "string" ? answers[question.id] : ""}
+                  value={typeof answers[question.id] === "string" ? String(answers[question.id]) : ""}
                   onChange={(event) => setAnswers((previous) => ({ ...previous, [question.id]: event.target.value }))}
                   className="mt-2 w-full rounded-xl border border-slate-200 p-4 font-normal outline-none focus:border-primary"
                 />
