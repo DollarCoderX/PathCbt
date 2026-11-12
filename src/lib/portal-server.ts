@@ -63,6 +63,18 @@ type PaymentDocument = Document & {
   reviewedBy?: ObjectId;
 };
 
+type ExamSubmissionDocument = Document & {
+  _id: ObjectId;
+  userId: ObjectId;
+  email: string;
+  examId: ObjectId;
+  responses: { questionId: ObjectId; answer: string | number | null }[];
+  submittedAt: Date;
+  reviewStatus: "pending" | "reviewed" | "not-required";
+  score?: number;
+  feedback?: string;
+};
+
 type SessionData = { userId?: string };
 
 type AdminQuestion = Omit<PortalQuestion, "createdAt"> & { createdAt: string };
@@ -322,16 +334,26 @@ export const saveAdminQuestions = createServerFn({ method: "POST" })
 export const getAdminDashboard = createServerFn({ method: "GET" }).handler(async () => {
   const db = await getDb();
   const admin = await requireAdmin(db);
-  const [questionDocs, students, paymentDocs] = await Promise.all([
+  const [questionDocs, students, paymentDocs, reviewDocs] = await Promise.all([
     db.collection<QuestionDocument>("questions").find().sort({ courseSlug: 1, format: 1, difficulty: 1 }).toArray(),
     db.collection<UserDocument>("users").find(
       { role: "student" },
       { projection: { email: 1, role: 1, createdAt: 1 } },
     ).sort({ createdAt: -1 }).limit(500).toArray(),
     db.collection<PaymentDocument>("payments").find().sort({ createdAt: -1 }).limit(200).toArray(),
+    db.collection<ExamSubmissionDocument>("examSubmissions")
+      .find({ reviewStatus: "pending" })
+      .sort({ submittedAt: -1 })
+      .limit(100)
+      .toArray(),
   ]);
   const entitlements = await db.collection<EntitlementDocument>("entitlements").find().toArray();
   const accessOptions = await getAccessOptions(db);
+  const reviewQuestionIds = reviewDocs.flatMap((submission) => submission.responses.map((response) => response.questionId));
+  const reviewQuestions = reviewQuestionIds.length
+    ? await db.collection<QuestionDocument>("questions").find({ _id: { $in: reviewQuestionIds } }).toArray()
+    : [];
+  const reviewQuestionMap = new Map(reviewQuestions.map((question) => [question._id.toHexString(), question]));
   return {
     adminEmail: admin.user.email,
     questions: questionDocs.map((question): AdminQuestion => ({
@@ -361,6 +383,20 @@ export const getAdminDashboard = createServerFn({ method: "GET" }).handler(async
       amountNaira: payment.amountNaira,
       status: payment.status,
       createdAt: payment.createdAt.toISOString(),
+    })),
+    writtenSubmissions: reviewDocs.map((submission) => ({
+      id: submission._id.toHexString(),
+      email: submission.email,
+      submittedAt: submission.submittedAt.toISOString(),
+      responses: submission.responses.map((response) => {
+        const question = reviewQuestionMap.get(response.questionId.toHexString());
+        return {
+          prompt: question?.prompt ?? "Question no longer available.",
+          format: question?.format ?? "essay",
+          answer: response.answer,
+          modelAnswer: question?.modelAnswer ?? "",
+        };
+      }),
     })),
     courses: courses.map(({ slug, title }) => ({ slug, title })),
     formats: questionFormats.map(({ value, label }) => ({ value, label })),
@@ -513,6 +549,33 @@ export const reviewPayment = createServerFn({ method: "POST" })
         { upsert: true },
       );
     }
+    return { success: true };
+  });
+
+const reviewSubmissionSchema = z.object({
+  submissionId: z.string().refine(ObjectId.isValid),
+  score: z.number().int().min(0).max(100),
+  feedback: z.string().trim().max(5000).default(""),
+});
+
+export const reviewWrittenSubmission = createServerFn({ method: "POST" })
+  .validator((data: unknown) => reviewSubmissionSchema.parse(data))
+  .handler(async ({ data }) => {
+    const db = await getDb();
+    const admin = await requireAdmin(db);
+    const result = await db.collection<ExamSubmissionDocument>("examSubmissions").updateOne(
+      { _id: new ObjectId(data.submissionId), reviewStatus: "pending" },
+      {
+        $set: {
+          reviewStatus: "reviewed",
+          score: data.score,
+          feedback: data.feedback,
+          reviewedAt: new Date(),
+          reviewedBy: admin.userId,
+        },
+      },
+    );
+    if (result.matchedCount === 0) throw new Error("This written submission is no longer awaiting review.");
     return { success: true };
   });
 

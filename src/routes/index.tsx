@@ -89,6 +89,7 @@ function Index() {
               {[["Courses", "#courses"], ["How it works", "#how"]].map(([n, h], i) => (
                 <motion.a key={n} href={h} onClick={() => setMenu(false)} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.06 }} className="block rounded-2xl px-4 py-3 font-semibold hover:bg-card">{n}</motion.a>
               ))}
+              <Link to="/account" onClick={() => setMenu(false)} className="block rounded-2xl px-4 py-3 font-semibold hover:bg-card">Student sign in</Link>
             </motion.div>
           )}
         </AnimatePresence>
@@ -296,7 +297,7 @@ function Index() {
                 <h3 className="mt-5 font-display text-2xl font-bold">{c.title}</h3>
                 <div className="mt-6 flex items-center justify-between text-xs text-muted-foreground">
                   <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" />{c.minutes} min</span>
-                  <span>{c.questionCount} Qs</span>
+                  <span>{format === "mcq" && difficulty === 1 ? `${c.questionCount} Qs` : "Check availability"}</span>
                   <span className="grid h-9 w-9 place-items-center rounded-full bg-foreground text-background transition-transform group-hover:rotate-[-45deg]">
                     <ArrowRight className="h-4 w-4" />
                   </span>

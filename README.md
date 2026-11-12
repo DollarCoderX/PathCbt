@@ -1,44 +1,56 @@
-# Welcome to your Lovable project
+# PathCBT
 
-This project was built with [Lovable](https://lovable.dev).
+PathCBT is a pathology exam-practice portal with two courses: Cellular and General Pathology and Systemic Pathology. It supports MCQ, Essay and Practicals across three difficulty levels.
 
-## Build with Lovable
+## Run locally
 
-Open your project in the [Lovable editor](https://lovable.dev) and keep building.
+Requirements: Node.js 22 or later, npm, and a MongoDB database.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: connect the project to GitHub and every change made in Lovable is committed straight to your repository.
-- **Full ownership**: this code is yours. Push to your repository and your changes sync back into Lovable, ready for your next prompt.
+1. Install dependencies:
 
-## Development
+   ```sh
+   npm install
+   ```
 
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+2. Copy `.env.example` to `.env`. Set:
+   - `MONGODB_URI` to your MongoDB connection string.
+   - `MONGODB_DB` to the database name (for example, `pathcbt`).
+   - `SESSION_SECRET` to a fresh random value of at least 32 characters. Generate one with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+   - `ADMIN_EMAIL` and `ADMIN_PASSWORD` for the first admin account. Use a unique password with at least 12 characters.
 
-```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
-```
+   Keep `.env` private. Never commit it, paste database credentials into chat, or use a MongoDB user with broader privileges than the app needs.
 
-## Built with
+3. Create the initial admin account, then start the app:
 
-- TanStack Start
-- TypeScript
-- React
-- Tailwind CSS
+   ```sh
+   npm run admin:create
+   npm run dev
+   ```
 
-## Deploy to Vercel
+4. Open `http://localhost:3000`. Students create accounts at `/account`; administrators use `/admin`.
 
-1. Connect this project to GitHub from Lovable and import that repository into Vercel.
-2. Choose **Other** as the framework preset. Use **Node.js 22.x**.
-3. Set the install command to `bun install --frozen-lockfile` and the build command to `bun run build`.
-4. Leave **Output Directory** unset. Nitro writes Vercel's deployment output automatically.
-5. Vercel provides `VERCEL=1`, which selects the Vercel server preset. Lovable hosting keeps its existing preset.
-6. Deploy and check both `/` and a direct link such as `/exam/path-302`, including a page refresh.
+The app seeds the current illustrative MCQs on the first database connection. Level 1 MCQ is free by default; other course/format/level combinations are paid at an illustrative NGN 2,000 until an administrator changes their prices or free-access settings.
 
-No Vercel account or deployment has been connected or verified from Lovable. This configuration prepares the source for deployment; it is not a completed deployment.
+## Admin workflow
 
-### Before real university exams
+- **Questions:** create questions individually or import `.json`/`.csv` files (up to 500 records and 2 MB per file). MCQs need options and a correct answer; Essay and Practicals need a model answer or marking guide.
+- **Pricing & access:** mark each course, format and difficulty free or paid and set its price.
+- **Payments:** students create a request, transfer to the bank details shown in their dashboard, then send the receipt to the configured WhatsApp number. Confirm the transfer before approving the request.
+- **Students:** grant or revoke an individual course/format/level entitlement by the student's registered email.
+- **Written review:** review submitted essay/practical answers, provide a score from 0 to 100 and feedback.
 
-The current question bank contains illustrative questions and unconfirmed time limits. Student identity, attempts, and results are held in page memory only: there is no verified login, durable result storage, or enforced one-attempt restriction. Hosting this site does not make those exam safeguards available.
+Bank transfers and receipts are verified manually; the app does not connect to a payment processor. Set final prices and verify the displayed bank details before sharing the portal with students.
+
+## Deployment
+
+Deploy to a Node.js host such as Vercel (Node.js 22). Set `MONGODB_URI`, `MONGODB_DB`, and a strong `SESSION_SECRET` as server-side environment variables. Do not prefix secrets with `VITE_`. Create the admin account against the production database from a trusted local environment using the production `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `MONGODB_URI`, and `MONGODB_DB`; do not set or expose the admin password in browser code.
+
+Vercel sets `VERCEL=1`, which selects the Vercel Nitro preset. The existing managed-hosting default is unchanged. After deployment, test `/`, `/account`, `/admin`, student access, and an exam URL directly.
+
+## Before public use
+
+- Replace all illustrative questions, confirm answers and marking guides with approved course material.
+- Review the initial access policy and replace example prices.
+- Email verification and password reset are not configured.
+- The displayed account and WhatsApp details must be confirmed by the account owner.
+- Exam sessions are associated with student accounts, but this implementation does not enforce a one-attempt rule.

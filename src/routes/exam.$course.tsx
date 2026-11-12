@@ -1,5 +1,5 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Clock, LockKeyhole, Send } from "lucide-react";
 import { difficultyLevels, getCourse, questionFormats, type DifficultyLevel, type QuestionFormat } from "@/lib/courses";
 import { getPortalSnapshot, startStudentExam, submitStudentExam } from "@/lib/portal-server";
@@ -83,27 +83,28 @@ function ExamPage() {
       setBusy(false);
     }
   };
+  const submitRef = useRef(submit);
+  submitRef.current = submit;
 
   useEffect(() => {
     if (stage !== "exam" || !exam) return;
     const timer = window.setInterval(() => {
       setSecondsLeft((remaining) => {
-        if (remaining <= 1) {
-          window.clearInterval(timer);
-          void submit();
-          return 0;
-        }
-        return remaining - 1;
+        return Math.max(remaining - 1, 0);
       });
     }, 1000);
     return () => window.clearInterval(timer);
   }, [stage, exam]);
 
   useEffect(() => {
+    if (stage === "exam" && secondsLeft === 0) void submitRef.current();
+  }, [stage, secondsLeft]);
+
+  useEffect(() => {
     if (stage !== "exam") return;
     const endOnBlur = () => {
       if (shouldTerminateExamOnVisibility(stage, true, busy)) {
-        void submit(true);
+        void submitRef.current(true);
       }
     };
     document.addEventListener("visibilitychange", endOnBlur);
@@ -112,7 +113,7 @@ function ExamPage() {
       document.removeEventListener("visibilitychange", endOnBlur);
       window.removeEventListener("blur", endOnBlur);
     };
-  }, [stage, busy, exam, answers]);
+  }, [stage, busy]);
 
   const begin = async () => {
     setBusy(true);

@@ -12,7 +12,6 @@ describe("course catalog", () => {
 
   it("offers three formats and three difficulty levels", () => {
     expect(questionFormats.map((format) => format.label)).toEqual(["MCQ", "Essay", "Practicals"]);
-    expect(questionFormats.map((format) => format.available)).toEqual([true, false, false]);
     expect(difficultyLevels).toEqual([1, 2, 3]);
   });
 

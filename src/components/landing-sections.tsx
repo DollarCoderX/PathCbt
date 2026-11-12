@@ -114,7 +114,7 @@ export function Stats() {
     { v: courses.length, s: "", l: "Courses" },
     { v: total, s: "+", l: "Exam questions" },
     { v: 3, s: "", l: "Difficulty levels" },
-    { v: 100, s: "%", l: "Instant feedback" },
+    { v: 3, s: "", l: "Question formats" },
   ];
   return (
     <section className="mx-auto max-w-6xl px-6 py-16">

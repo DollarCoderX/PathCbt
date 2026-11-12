@@ -58,7 +58,8 @@ function normalizeQuestion(raw: Record<string, unknown>, rowNumber: number): Imp
   if (!format) throw new Error(`Row ${rowNumber}: format must be MCQ, Essay, or Practicals.`);
 
   const difficultyValue = Number(String(raw["difficulty"] ?? "").replace(/^level\s*/i, ""));
-  if (!difficultyLevels.includes(difficultyValue as DifficultyLevel)) {
+  const difficulty = difficultyLevels.find((level) => level === difficultyValue);
+  if (!difficulty) {
     throw new Error(`Row ${rowNumber}: difficulty must be Level 1, Level 2, or Level 3.`);
   }
 
@@ -73,16 +74,21 @@ function normalizeQuestion(raw: Record<string, unknown>, rowNumber: number): Imp
     : typeof rawOptions === "string"
       ? rawOptions.split("|").map((option) => option.trim()).filter(Boolean)
       : [];
-  const rawAnswer = raw["answerIndex"] ?? raw["correctAnswer"];
+  const rawAnswer = raw["answerIndex"] ?? raw["correctAnswer"] ?? raw["answer"];
   let answerIndex: number | null = null;
-  let modelAnswer = String(raw["modelAnswer"] ?? raw["answer"] ?? "").trim();
+  let modelAnswer = String(raw["modelAnswer"] ?? raw["answer"] ?? raw["correctAnswer"] ?? "").trim();
 
   if (format === "mcq") {
     if (options.length < 2) throw new Error(`Row ${rowNumber}: MCQs need options separated by |.`);
-    const parsedAnswer = Number(rawAnswer ?? raw["answer"]);
+    const answerText = String(rawAnswer ?? "").trim();
+    const parsedAnswer = answerText ? Number(answerText) : Number.NaN;
+    const optionText = answerText.replace(/^[A-H][.)]\s*/i, "");
+    const answerLetter = /^[A-H]$/i.test(answerText) ? answerText.toUpperCase().charCodeAt(0) - 65 : -1;
     answerIndex = Number.isInteger(parsedAnswer)
       ? parsedAnswer
-      : options.findIndex((option) => option.toLowerCase() === modelAnswer.toLowerCase());
+      : answerLetter >= 0
+        ? answerLetter
+        : options.findIndex((option) => option.toLowerCase() === optionText.toLowerCase());
     if (answerIndex < 0 || answerIndex >= options.length) {
       throw new Error(`Row ${rowNumber}: provide a valid zero-based answerIndex or correct answer option.`);
     }
@@ -94,7 +100,7 @@ function normalizeQuestion(raw: Record<string, unknown>, rowNumber: number): Imp
   return {
     courseSlug,
     format,
-    difficulty: difficultyValue as DifficultyLevel,
+    difficulty,
     prompt,
     options: format === "mcq" ? options : [],
     answerIndex,

@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, LockKeyhole, MessageCircle, ShieldCheck } from "lucide-react";
 import { courses, questionFormats } from "@/lib/courses";
 import { createPaymentRequest, getPortalSnapshot, registerStudent, signIn, signOut } from "@/lib/portal-server";
@@ -20,7 +20,7 @@ function AccountPage() {
   const [busy, setBusy] = useState(false);
   const [whatsAppUrl, setWhatsAppUrl] = useState("");
 
-  const authenticate = async (event: React.FormEvent<HTMLFormElement>) => {
+  const authenticate = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setError("");
     setBusy(true);
@@ -51,11 +51,10 @@ function AccountPage() {
           difficulty: option.difficulty,
         },
       });
-      const courseTitle = courses.find((course) => course.slug === request.courseTitle)?.title ?? request.courseTitle;
       const text = [
         "PathCBT payment receipt",
         `Student email: ${request.email}`,
-        `Course: ${courseTitle}`,
+        `Course: ${request.courseTitle}`,
         `Format: ${option.format.toUpperCase()}`,
         `Difficulty: Level ${option.difficulty}`,
         `Amount: NGN ${request.amountNaira.toLocaleString()}`,

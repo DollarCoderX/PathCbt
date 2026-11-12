@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useState } from "react";
-import { ArrowLeft, BookOpen, Check, CreditCard, FileUp, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Trash2, Users } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { ArrowLeft, BookOpen, Check, ClipboardCheck, CreditCard, FileUp, LoaderCircle, LockKeyhole, Plus, ShieldCheck, Trash2, Users } from "lucide-react";
 import { courses, difficultyLevels, questionFormats, type DifficultyLevel, type QuestionFormat } from "@/lib/courses";
 import { parseQuestionFile, type ImportedQuestion } from "@/lib/question-import";
 import {
@@ -8,6 +8,7 @@ import {
   getAdminDashboard,
   getPortalSnapshot,
   reviewPayment,
+  reviewWrittenSubmission,
   saveAdminQuestions,
   setStudentAccess,
   updateAccessPolicy,
@@ -24,7 +25,7 @@ export const Route = createFileRoute("/admin")({
 });
 
 type Dashboard = NonNullable<ReturnType<typeof Route.useLoaderData>["dashboard"]>;
-type AdminTab = "questions" | "access" | "payments" | "students";
+type AdminTab = "questions" | "access" | "payments" | "reviews" | "students";
 
 function AdminPage() {
   const { snapshot, dashboard: initialDashboard } = Route.useLoaderData();
@@ -69,6 +70,7 @@ function AdminPage() {
     { value: "questions", label: "Questions", icon: BookOpen },
     { value: "access", label: "Pricing & access", icon: LockKeyhole },
     { value: "payments", label: "Payments", icon: CreditCard },
+    { value: "reviews", label: "Written review", icon: ClipboardCheck },
     { value: "students", label: "Students", icon: Users },
   ];
 
@@ -121,6 +123,9 @@ function AdminPage() {
         {tab === "payments" && (
           <PaymentManager dashboard={dashboard} busy={busy} perform={perform} />
         )}
+        {tab === "reviews" && (
+          <WrittenReviewManager dashboard={dashboard} busy={busy} perform={perform} />
+        )}
         {tab === "students" && (
           <StudentManager dashboard={dashboard} busy={busy} perform={perform} />
         )}
@@ -161,7 +166,7 @@ function QuestionManager({
   const [questionError, setQuestionError] = useState("");
   const [filterCourse, setFilterCourse] = useState("all");
 
-  const addOne = async (event: React.FormEvent<HTMLFormElement>) => {
+  const addOne = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setQuestionError("");
     const options = format === "mcq" ? optionsText.split("\n").map((item) => item.trim()).filter(Boolean) : [];
@@ -493,6 +498,76 @@ function StudentManager({
         </div>
       </section>
     </section>
+  );
+}
+
+function WrittenReviewManager({
+  dashboard,
+  busy,
+  perform,
+}: {
+  dashboard: Dashboard;
+  busy: boolean;
+  perform: (action: () => Promise<unknown>, message: string) => Promise<boolean>;
+}) {
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+      <h2 className="font-display text-lg font-bold">Written submissions</h2>
+      <p className="mt-1 text-sm text-muted-foreground">Review essay and practical answers, then save an overall score and feedback.</p>
+      <div className="mt-5 space-y-4">
+        {dashboard.writtenSubmissions.map((submission) => (
+          <WrittenSubmissionCard key={submission.id} submission={submission} busy={busy} perform={perform} />
+        ))}
+        {dashboard.writtenSubmissions.length === 0 && (
+          <p className="rounded-xl bg-slate-50 p-5 text-sm text-muted-foreground">No written answers are waiting for review.</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function WrittenSubmissionCard({
+  submission,
+  busy,
+  perform,
+}: {
+  submission: Dashboard["writtenSubmissions"][number];
+  busy: boolean;
+  perform: (action: () => Promise<unknown>, message: string) => Promise<boolean>;
+}) {
+  const [score, setScore] = useState("0");
+  const [feedback, setFeedback] = useState("");
+  return (
+    <article className="rounded-xl border border-slate-200 p-4 sm:p-5">
+      <div className="flex flex-wrap justify-between gap-2">
+        <p className="font-semibold">{submission.email}</p>
+        <time className="text-xs text-muted-foreground">{new Date(submission.submittedAt).toLocaleString()}</time>
+      </div>
+      <div className="mt-4 space-y-4">
+        {submission.responses.map((response, index) => (
+          <div key={`${submission.id}-${index}`} className="rounded-xl bg-slate-50 p-4">
+            <p className="text-xs font-bold uppercase tracking-wide text-primary">{response.format}</p>
+            <p className="mt-2 text-sm font-semibold">{response.prompt}</p>
+            <p className="mt-3 whitespace-pre-wrap text-sm">{typeof response.answer === "string" ? response.answer : response.answer ?? "No answer provided"}</p>
+            {response.modelAnswer && <p className="mt-3 border-t border-slate-200 pt-3 text-xs text-muted-foreground"><strong>Marking guide:</strong> {response.modelAnswer}</p>}
+          </div>
+        ))}
+      </div>
+      <form className="mt-4 grid gap-3 sm:grid-cols-[150px_1fr_auto]" onSubmit={(event) => {
+        event.preventDefault();
+        void perform(() => reviewWrittenSubmission({
+          data: { submissionId: submission.id, score: Number(score), feedback },
+        }), "Written submission reviewed.");
+      }}>
+        <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">Score (0-100)
+          <input required type="number" min={0} max={100} value={score} onChange={(event) => setScore(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal text-slate-900" />
+        </label>
+        <label className="text-xs font-semibold uppercase tracking-wide text-slate-500">Feedback
+          <input maxLength={5000} value={feedback} onChange={(event) => setFeedback(event.target.value)} className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal text-slate-900" />
+        </label>
+        <button disabled={busy} className="self-end rounded-full bg-slate-950 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">Save review</button>
+      </form>
+    </article>
   );
 }
 
