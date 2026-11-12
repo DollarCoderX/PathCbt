@@ -109,7 +109,7 @@ function Counter({ to, suffix = "" }: { to: number; suffix?: string }) {
 }
 
 export function Stats() {
-  const total = courses.reduce((s, c) => s + c.questions.length, 0);
+  const total = courses.reduce((s, course) => s + course.questionCount, 0);
   const stats = [
     { v: courses.length, s: "", l: "Courses" },
     { v: total, s: "+", l: "Exam questions" },

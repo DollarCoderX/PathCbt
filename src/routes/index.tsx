@@ -1,7 +1,7 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { AnimatePresence, motion, useScroll, useTransform } from "framer-motion";
-import { useMemo, useState } from "react";
-import { ArrowRight, Clock, Copy, ListChecks, Sparkles, ShieldCheck, Timer, BarChart3 } from "lucide-react";
+import { useState } from "react";
+import { ArrowRight, Clock, ListChecks, Sparkles, ShieldCheck, Timer, BarChart3 } from "lucide-react";
 import { CloudScene } from "@/components/cloud-scene";
 import { courses, difficultyLevels, questionFormats, type DifficultyLevel, type QuestionFormat } from "@/lib/courses";
 import { BrandSeal, CursorGlow, Stats, Steps } from "@/components/landing-sections";
@@ -33,19 +33,10 @@ const ease = [0.22, 1, 0.36, 1] as const;
 
 function Index() {
   const [menu, setMenu] = useState(false);
-  const [selectedCourses, setSelectedCourses] = useState<string[]>(["Cellular and General Pathology"]);
   const [format, setFormat] = useState<QuestionFormat>("mcq");
   const [difficulty, setDifficulty] = useState<DifficultyLevel>(1);
-  const [coverage, setCoverage] = useState<"all" | "single">("all");
-  const [duration, setDuration] = useState<"6" | "12">("6");
   const { scrollY } = useScroll();
   const heroFade = useTransform(scrollY, [0, 400], [1, 0.2]);
-  const price = useMemo(() => {
-    const count = Math.max(selectedCourses.length, 1);
-    const base = coverage === "all" ? 2000 : 1200;
-    const multiplier = duration === "12" ? 1.45 : 1;
-    return Math.round(base * count * multiplier);
-  }, [coverage, duration, selectedCourses.length]);
 
   return (
     <div className="relative min-h-screen overflow-x-hidden bg-[radial-gradient(circle_at_top,_rgba(145,164,255,0.14),_transparent_32%),linear-gradient(180deg,#edf4ff_0%,#f3f7ff_30%,#f7f9ff_100%)]">
@@ -87,9 +78,9 @@ function Index() {
               {menu ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
             </button>
 
-            <a href="#courses" className="glass hidden items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold md:flex">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-success" /> Exams live
-            </a>
+            <Link to="/account" className="glass hidden items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold md:flex">
+              Student sign in
+            </Link>
           </div>
         </motion.nav>
         <AnimatePresence>
@@ -125,7 +116,7 @@ function Index() {
             transition={{ delay: 0.9, duration: 0.7 }}
             className="mt-6 max-w-3xl text-sm text-muted-foreground sm:text-base md:text-lg"
           >
-            A clean, high-focus exam experience for 300 & 400 level students — structured, fast, and built to feel like a premium digital testing center.
+            Focused practice for Cellular and General Pathology and Systemic Pathology, with MCQ, essay and practical questions across three difficulty levels.
           </motion.p>
 
           <motion.div
@@ -229,118 +220,17 @@ function Index() {
         </motion.div>
       </section>
 
-      <div className="md:hidden">
-        <div className="mx-auto max-w-6xl px-6 pb-12 pt-6">
-          <Link
-            to="/pricing"
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-gradient-primary px-6 py-3.5 text-sm font-semibold text-primary-foreground shadow-glow"
-          >
-            Open price builder
+      <section id="pricing" className="mx-auto max-w-6xl px-6 pb-10 pt-4">
+        <div className="flex flex-col justify-between gap-5 rounded-3xl border border-border/70 bg-white/75 p-6 shadow-soft sm:flex-row sm:items-center sm:p-8">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Access</p>
+            <h2 className="mt-2 font-display text-2xl font-bold">Free practice and paid exam packs</h2>
+            <p className="mt-2 max-w-2xl text-sm text-muted-foreground">See current prices, request paid access and manage your exams from your student account.</p>
+          </div>
+          <Link to="/account" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-foreground px-5 py-3 text-sm font-semibold text-background">
+            View access <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
-      </div>
-
-      <section id="pricing" className="hidden md:block mx-auto max-w-6xl px-6 pb-20 pt-6">
-        <motion.div initial={{ opacity: 0, y: 20 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.7, ease }} className="mb-8 text-center">
-          <p className="text-xs font-bold uppercase tracking-[0.22em] text-primary">Pricing</p>
-          <h2 className="mt-2 font-display text-3xl font-bold md:text-5xl">Interactive price builder</h2>
-          <p className="mx-auto mt-3 max-w-2xl text-sm text-muted-foreground">
-            Explore how students can bundle course access, question formats, and validity periods before checkout.
-          </p>
-        </motion.div>
-
-        <motion.div initial={{ opacity: 0, y: 24 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} transition={{ duration: 0.8, ease }} className="glass overflow-hidden rounded-[2rem] border border-border/60 p-5 md:p-8">
-          <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr]">
-            <div className="space-y-6">
-              <div>
-                <h3 className="text-2xl font-display font-bold">Student package builder</h3>
-                <p className="mt-1 text-sm text-muted-foreground">Select courses to see how a purchase could be priced.</p>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                {courses.map(({ title: course }) => {
-                  const active = selectedCourses.includes(course);
-                  return (
-                    <motion.button
-                      key={course}
-                      type="button"
-                      whileTap={{ scale: 0.98 }}
-                      onClick={() => setSelectedCourses((prev) => prev.includes(course) ? prev.filter((item) => item !== course) : [...prev, course])}
-                      className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-left text-base font-semibold transition-all ${active ? "border-foreground bg-foreground text-background shadow-soft" : "border-border bg-card/60 text-foreground hover:border-primary/60"}`}
-                    >
-                      <span className={`grid h-5 w-5 place-items-center rounded-full border-2 ${active ? "border-background bg-background" : "border-muted-foreground"}`}>
-                        {active && <span className="h-2.5 w-2.5 rounded-full bg-foreground" />}
-                      </span>
-                      {course}
-                    </motion.button>
-                  );
-                })}
-              </div>
-
-              <div className="space-y-4 rounded-[1.5rem] border border-border bg-secondary/20 p-4">
-                <div>
-                  <p className="text-lg font-semibold">Question coverage</p>
-                  <div className="mt-3 space-y-3">
-                    {([
-                      { label: "All formats (MCQs, essays and practicals)", value: "all" as const },
-                      { label: "One format only", value: "single" as const },
-                    ]).map((option) => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        onClick={() => setCoverage(option.value)}
-                        className="flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left text-base font-medium transition-colors hover:bg-card/60"
-                      >
-                        <span className={`grid h-5 w-5 place-items-center rounded-full border-2 ${coverage === option.value ? "border-foreground bg-foreground" : "border-muted-foreground bg-transparent"}`}>
-                          {coverage === option.value && <span className="h-2.5 w-2.5 rounded-full bg-background" />}
-                        </span>
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <p className="text-lg font-semibold">Access duration</p>
-                  <div className="mt-3 flex flex-wrap gap-3">
-                    {([
-                      { label: "6 months", value: "6" as const },
-                      { label: "12 months", value: "12" as const },
-                    ]).map((option) => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        onClick={() => setDuration(option.value)}
-                        className={`rounded-full border px-4 py-2 text-sm font-semibold transition-colors ${duration === option.value ? "border-foreground bg-foreground text-background" : "border-border bg-card/60 text-foreground"}`}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <motion.div layout className="flex flex-col justify-between rounded-[1.75rem] border border-border bg-card/80 p-5 shadow-soft">
-              <div>
-                <p className="text-sm font-medium uppercase tracking-[0.2em] text-muted-foreground">Illustrative package price</p>
-                <div className="mt-4 font-display text-4xl font-bold tabular-nums">
-                  {new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(price)}
-                </div>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  {selectedCourses.length || 1} course{selectedCourses.length !== 1 ? "s" : ""} • {coverage === "all" ? "all question formats" : "single format"} • {duration} months
-                </p>
-              </div>
-
-              <div className="mt-6 flex items-center justify-end">
-                <motion.button whileHover={{ y: -1 }} whileTap={{ scale: 0.98 }} className="flex items-center gap-2 rounded-full bg-foreground px-5 py-3 text-sm font-semibold text-background">
-                  <Copy className="h-4 w-4" />
-                  Copy package details
-                </motion.button>
-              </div>
-            </motion.div>
-          </div>
-        </motion.div>
       </section>
 
       {/* COURSES */}
@@ -357,12 +247,11 @@ function Index() {
                   <button
                     key={option.value}
                     type="button"
-                    disabled={!option.available}
                     aria-pressed={format === option.value}
                     onClick={() => setFormat(option.value)}
                     className={`rounded-full border px-4 py-2 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${format === option.value ? "border-foreground bg-foreground text-background" : "border-border bg-card/60 text-foreground"}`}
                   >
-                    {option.label}{!option.available && <span className="ml-1.5 text-[10px] font-medium">Coming soon</span>}
+                    {option.label}
                   </button>
                 ))}
               </div>
@@ -384,9 +273,7 @@ function Index() {
               </div>
             </div>
           </div>
-          <p className="max-w-2xl text-xs text-muted-foreground">
-            Essay and Practical exams are coming soon. Current sample MCQs are not yet separated into difficulty-specific question banks.
-          </p>
+          <p className="max-w-2xl text-xs text-muted-foreground">Availability and pricing are shown after you sign in. The administrator manages question banks and access.</p>
         </div>
 
         <motion.div layout className="grid gap-5 sm:grid-cols-2">
@@ -409,7 +296,7 @@ function Index() {
                 <h3 className="mt-5 font-display text-2xl font-bold">{c.title}</h3>
                 <div className="mt-6 flex items-center justify-between text-xs text-muted-foreground">
                   <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" />{c.minutes} min</span>
-                  <span>{c.questions.length} Qs</span>
+                  <span>{c.questionCount} Qs</span>
                   <span className="grid h-9 w-9 place-items-center rounded-full bg-foreground text-background transition-transform group-hover:rotate-[-45deg]">
                     <ArrowRight className="h-4 w-4" />
                   </span>

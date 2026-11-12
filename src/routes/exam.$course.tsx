@@ -1,45 +1,35 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { AnimatePresence, motion } from "framer-motion";
-import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Check, Clock, Flag } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, Clock, LockKeyhole, Send } from "lucide-react";
 import { difficultyLevels, getCourse, questionFormats, type DifficultyLevel, type QuestionFormat } from "@/lib/courses";
-
-function isQuestionFormat(value: unknown): value is QuestionFormat {
-  return questionFormats.some((format) => format.value === value);
-}
-
-function isDifficultyLevel(value: unknown): value is DifficultyLevel {
-  return difficultyLevels.some((level) => level === value);
-}
+import { getPortalSnapshot, startStudentExam, submitStudentExam } from "@/lib/portal-server";
 
 export const Route = createFileRoute("/exam/$course")({
   validateSearch: (search: Record<string, unknown>) => {
-    const parsedDifficulty = Number(search["difficulty"]);
-    return {
-      format: isQuestionFormat(search["format"]) ? search["format"] : "mcq",
-      difficulty: isDifficultyLevel(parsedDifficulty) ? parsedDifficulty : 1,
-    };
+    const format = questionFormats.find((item) => item.value === search["format"])?.value ?? "mcq";
+    const parsedLevel = Number(search["difficulty"]);
+    const difficulty = difficultyLevels.find((level) => level === parsedLevel) ?? 1;
+    return { format, difficulty };
   },
-  loader: ({ params }) => {
+  loader: async ({ params, deps }) => {
     const course = getCourse(params.course);
     if (!course) throw notFound();
-    return { course };
+    const portal = await getPortalSnapshot();
+    const access = portal.options.find((item) =>
+      item.courseSlug === course.slug && item.format === deps.format && item.difficulty === deps.difficulty,
+    );
+    return { course, user: portal.user, access };
   },
   head: ({ loaderData }) => ({
     meta: [
-      { title: loaderData ? `${loaderData.course.title} CBT — PathCBT` : "Exam — PathCBT" },
-      { name: "description", content: loaderData ? `Timed MCQ exam for ${loaderData.course.title}.` : "Timed CBT exam." },
-      { property: "og:title", content: loaderData ? `${loaderData.course.title} CBT` : "PathCBT Exam" },
-      { property: "og:description", content: loaderData ? `University examination for ${loaderData.course.title}.` : "University computer-based examination." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
+      { title: loaderData ? `${loaderData.course.title} — PathCBT` : "Exam — PathCBT" },
+      { name: "description", content: loaderData ? `Practice ${loaderData.course.title} on PathCBT.` : "PathCBT exam." },
     ],
   }),
-  component: Exam,
+  component: ExamPage,
 });
 
 const ease = [0.22, 1, 0.36, 1] as const;
-const letters = ["A", "B", "C", "D"];
 
 export function shouldTerminateExamOnVisibility(
   stage: "intro" | "exam" | "done",
@@ -49,351 +39,223 @@ export function shouldTerminateExamOnVisibility(
   return stage === "exam" && !isSubmitted && isHidden;
 }
 
-function Exam() {
-  const { course } = Route.useLoaderData();
+type ReadyExam = Extract<Awaited<ReturnType<typeof startStudentExam>>, { kind: "ready" }>;
+type ExamResult = Awaited<ReturnType<typeof submitStudentExam>>;
+
+function ExamPage() {
+  const { course, user, access } = Route.useLoaderData();
   const { format, difficulty } = Route.useSearch();
-  const formatLabel = questionFormats.find((item) => item.value === format)?.label ?? "MCQ";
-  const total = course.minutes * 60;
+  const [exam, setExam] = useState<ReadyExam | null>(null);
+  const [result, setResult] = useState<ExamResult | null>(null);
+  const [answers, setAnswers] = useState<Record<string, number | string | null>>({});
   const [stage, setStage] = useState<"intro" | "exam" | "done">("intro");
-  const [idx, setIdx] = useState(0);
-  const [dir, setDir] = useState(1);
-  const [answers, setAnswers] = useState<(number | null)[]>(() => course.questions.map(() => null));
-  const [flags, setFlags] = useState<boolean[]>(() => course.questions.map(() => false));
-  const [left, setLeft] = useState(total);
-  const [confirm, setConfirm] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+  const [index, setIndex] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [busy, setBusy] = useState(false);
   const [integrityFailed, setIntegrityFailed] = useState(false);
+  const [error, setError] = useState("");
+
+  const formatLabel = questionFormats.find((item) => item.value === format)?.label ?? "MCQ";
+  const question = exam?.questions[index];
+  const answeredCount = exam?.questions.filter((item) => answers[item.id] !== null && answers[item.id] !== undefined && answers[item.id] !== "").length ?? 0;
+  const questionCount = exam?.questions.length ?? access?.questionCount ?? 0;
+
+  const submit = async (failed = false) => {
+    if (!exam || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const submitted = await submitStudentExam({
+        data: {
+          examId: exam.examId,
+          answers: exam.questions.map((item) => ({
+            questionId: item.id,
+            answer: answers[item.id] ?? null,
+          })),
+        },
+      });
+      setIntegrityFailed(failed);
+      setResult(submitted);
+      setStage("done");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The exam could not be submitted.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (stage !== "exam" || !exam) return;
+    const timer = window.setInterval(() => {
+      setSecondsLeft((remaining) => {
+        if (remaining <= 1) {
+          window.clearInterval(timer);
+          void submit();
+          return 0;
+        }
+        return remaining - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [stage, exam]);
 
   useEffect(() => {
     if (stage !== "exam") return;
-    const t = setInterval(() => setLeft((s) => {
-      if (s <= 1) { setStage("done"); return 0; }
-      return s - 1;
-    }), 1000);
-    return () => clearInterval(t);
-  }, [stage]);
-
-  useEffect(() => {
-    if (stage !== "exam" || confirm) return;
-
-    const handleVisibilityChange = () => {
-      if (shouldTerminateExamOnVisibility(stage, document.hidden, confirm)) {
-        setIntegrityFailed(true);
-        setStage("done");
+    const endOnBlur = () => {
+      if (shouldTerminateExamOnVisibility(stage, true, busy)) {
+        void submit(true);
       }
     };
-
-    const handleBlur = () => {
-      if (shouldTerminateExamOnVisibility(stage, true, confirm)) {
-        setIntegrityFailed(true);
-        setStage("done");
-      }
-    };
-
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    window.addEventListener("blur", handleBlur);
-
+    document.addEventListener("visibilitychange", endOnBlur);
+    window.addEventListener("blur", endOnBlur);
     return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("blur", handleBlur);
+      document.removeEventListener("visibilitychange", endOnBlur);
+      window.removeEventListener("blur", endOnBlur);
     };
-  }, [confirm, stage]);
+  }, [stage, busy, exam, answers]);
 
-  useEffect(() => {
-    if (stage !== "exam" || confirm) return;
-    const k = (e: KeyboardEvent) => {
-      const key = e.key.toLowerCase();
-      const n = "abcd".indexOf(key);
-      if (n >= 0) setAnswers((a) => a.map((v, j) => (j === idx ? n : v)));
-      if (e.key === "ArrowRight" && idx < course.questions.length - 1) go(idx + 1);
-      if (e.key === "ArrowLeft" && idx > 0) go(idx - 1);
-      if (key === "f") setFlags((f) => f.map((v, i) => (i === idx ? !v : v)));
-    };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  });
+  const begin = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const started = await startStudentExam({
+        data: { courseSlug: course.slug, format, difficulty },
+      });
+      if (started.kind !== "ready") {
+        setError(started.kind === "locked" ? "This exam requires paid access." : "No questions have been added to this exam yet.");
+        return;
+      }
+      setExam(started);
+      setSecondsLeft(started.minutes * 60);
+      setAnswers(Object.fromEntries(started.questions.map((item) => [item.id, null])));
+      setStage("exam");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The exam could not be started.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  const score = useMemo(() => answers.filter((a, i) => a === course.questions[i]?.answer).length, [answers, course]);
-  const go = (n: number) => { setDir(n > idx ? 1 : -1); setIdx(n); };
-  const q = course.questions[idx];
-  if (!q) return null;
-  const mm = String(Math.floor(left / 60)).padStart(2, "0");
-  const ss = String(left % 60).padStart(2, "0");
-  const pct = left / total;
-  const answered = answers.filter((a) => a !== null).length;
-
-
-  if (format !== "mcq") {
-    return (
-      <div className="min-h-screen px-4 py-6 md:px-8">
-        <div className="mx-auto max-w-2xl">
-          <header className="glass mb-6 flex items-center justify-between rounded-full px-3 py-2">
-            <Link to="/" hash="courses" className="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground">
-              <ArrowLeft className="h-4 w-4" /> Courses
-            </Link>
-            <span className="px-3 text-center text-sm font-semibold">{course.title}</span>
-          </header>
-          <div className="glass rounded-[2rem] p-8 text-center">
-            <span className="rounded-full bg-accent px-3 py-1 text-xs font-bold uppercase tracking-wider text-accent-foreground">{formatLabel} · Level {difficulty}</span>
-            <h1 className="mt-5 font-display text-3xl font-bold">{formatLabel} exams are coming soon</h1>
-            <p className="mt-3 text-muted-foreground">This course format is not available yet. Choose MCQ to practise with the current sample question bank.</p>
-            <Link
-              to="/exam/$course"
-              params={{ course: course.slug }}
-              search={{ format: "mcq", difficulty }}
-              className="mt-6 inline-flex rounded-full bg-gradient-primary px-6 py-3 font-semibold text-primary-foreground shadow-glow"
-            >
-              Open MCQ · Level {difficulty}
-            </Link>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const minutes = String(Math.floor(secondsLeft / 60)).padStart(2, "0");
+  const seconds = String(secondsLeft % 60).padStart(2, "0");
 
   return (
-    <div className="min-h-screen px-4 py-6 md:px-8">
-      <div className="mx-auto max-w-5xl">
-        <motion.header initial={{ y: -30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ease, duration: 0.6 }} className="glass mb-6 flex items-center justify-between rounded-full px-3 py-2">
-          <Link to="/" className="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:text-foreground">
-            <ArrowLeft className="h-4 w-4" /> Courses
+    <main className="min-h-screen bg-slate-50 px-4 py-6 sm:px-6">
+      <div className="mx-auto max-w-4xl">
+        <header className="mb-6 flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3">
+          <Link to="/account" className="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-slate-950">
+            <ArrowLeft className="h-4 w-4" /> My access
           </Link>
-          <div className="text-center"><div className="font-display text-sm font-semibold">{course.title}</div></div>
-          {stage === "exam" ? (
-            <motion.div
-              animate={left < 60 ? { scale: [1, 1.08, 1] } : {}}
-              transition={{ repeat: Infinity, duration: 1 }}
-              className={`flex items-center gap-2 rounded-full px-4 py-1.5 font-display text-sm font-semibold tabular-nums ${left < 60 ? "bg-destructive text-destructive-foreground" : "bg-card shadow-soft"}`}
-            >
-              <Clock className="h-4 w-4" /> {mm}:{ss}
-            </motion.div>
-          ) : <div className="w-24" />}
-        </motion.header>
-
-        {stage === "exam" && (
-          <div className="mb-6 h-1.5 overflow-hidden rounded-full bg-secondary">
-            <motion.div className="h-full rounded-full bg-gradient-primary" animate={{ width: `${pct * 100}%` }} transition={{ ease: "linear", duration: 1 }} />
+          <div className="text-right">
+            <p className="font-semibold">{course.title}</p>
+            <p className="text-xs text-muted-foreground">{formatLabel} · Level {difficulty}</p>
           </div>
-        )}
+          {stage === "exam" ? <span className="rounded-full bg-slate-100 px-3 py-1.5 font-mono text-sm font-bold"><Clock className="mr-1 inline h-4 w-4" />{minutes}:{seconds}</span> : <span className="w-16" />}
+        </header>
 
-        <AnimatePresence mode="wait">
-          {stage === "intro" && (
-            <motion.div key="intro" initial={{ opacity: 0, scale: 0.95, y: 30 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.95, y: -30 }} transition={{ ease, duration: 0.6 }} className="glass mx-auto max-w-lg rounded-[2rem] p-8 text-center">
-              <motion.div initial={{ rotate: -20, scale: 0 }} animate={{ rotate: 0, scale: 1 }} transition={{ type: "spring", delay: 0.2 }} className="mx-auto mb-6 grid h-20 w-20 place-items-center rounded-[1.75rem] bg-gradient-primary font-display text-xl font-bold text-primary-foreground shadow-glow">
-                L{difficulty}
-              </motion.div>
-              <h1 className="font-display text-3xl font-bold">{course.title}</h1>
-              <p className="mt-1 text-muted-foreground">{formatLabel} · Level {difficulty}</p>
-              <p className="mt-3 text-xs text-muted-foreground">Sample MCQ questions are currently shared across levels while difficulty-specific banks are prepared.</p>
-              <div className="mt-8 grid grid-cols-3 gap-3">
-                {[["Questions", course.questions.length], ["Minutes", course.minutes], ["Pass", "50%"]].map(([k, v], i) => (
-                  <motion.div key={k} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 + i * 0.1 }} className="rounded-2xl bg-secondary p-4">
-                    <div className="font-display text-xl font-bold">{v}</div>
-                    <div className="text-xs text-muted-foreground">{k}</div>
-                  </motion.div>
-                ))}
-              </div>
-              <ul className="mt-6 space-y-2 text-left text-sm text-muted-foreground">
-                <li>• The timer starts as soon as you begin and cannot be paused.</li>
-                <li>• You can flag questions and come back.</li>
-                <li>• The exam submits itself when time runs out. You have one attempt only.</li>
-              </ul>
-              <motion.button whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }} onClick={() => {
-                setStage("exam");
-                setIsLoading(true);
-                window.setTimeout(() => setIsLoading(false), 500);
-              }} className="mt-6 w-full rounded-full bg-gradient-primary py-4 font-semibold text-primary-foreground shadow-glow">
-                {isLoading ? "Loading exam..." : "Start exam"}
-              </motion.button>
-            </motion.div>
-          )}
+        {error && <p role="alert" className="mb-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-800">{error}</p>}
 
-          {isLoading && (
-            <motion.div key="loading" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="glass mx-auto max-w-3xl rounded-[2rem] p-6">
-              <div className="mb-4 flex items-center justify-between">
-                <div className="skeleton h-4 w-28 rounded-full" />
-                <div className="skeleton h-8 w-20 rounded-full" />
-              </div>
-              <div className="skeleton mb-6 h-8 w-2/3 rounded-full" />
-              <div className="space-y-3">
-                <div className="skeleton h-12 w-full rounded-2xl" />
-                <div className="skeleton h-12 w-full rounded-2xl" />
-                <div className="skeleton h-12 w-full rounded-2xl" />
-                <div className="skeleton h-12 w-full rounded-2xl" />
-              </div>
-            </motion.div>
-          )}
-
-          {stage === "exam" && !isLoading && (
-            <motion.div key="exam" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="grid gap-6 lg:grid-cols-[1fr_260px]">
-              <div className="glass relative min-h-[460px] overflow-hidden rounded-[2rem] p-5 sm:p-6 md:p-10">
-                <AnimatePresence mode="wait" custom={dir}>
-                  <motion.div
-                    key={idx}
-                    custom={dir}
-                    initial={{ x: dir * 80, opacity: 0, filter: "blur(8px)" }}
-                    animate={{ x: 0, opacity: 1, filter: "blur(0px)" }}
-                    exit={{ x: dir * -80, opacity: 0, filter: "blur(8px)" }}
-                    transition={{ ease, duration: 0.45 }}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-widest text-primary">Question {idx + 1} / {course.questions.length}</span>
-                      <motion.button
-                        whileTap={{ scale: 0.8, rotate: -15 }}
-                        onClick={() => setFlags((f) => f.map((v, i) => (i === idx ? !v : v)))}
-                        className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition-colors ${flags[idx] ? "bg-accent text-accent-foreground" : "bg-secondary text-muted-foreground"}`}
-                      >
-                        <Flag className="h-3.5 w-3.5" /> {flags[idx] ? "Flagged" : "Flag"}
-                      </motion.button>
+        {stage === "intro" && (
+          <section className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-7 text-center shadow-soft sm:p-10">
+            {!user || !access?.hasAccess ? (
+              <>
+                <LockKeyhole className="mx-auto h-8 w-8 text-primary" />
+                <h1 className="mt-4 font-display text-2xl font-bold">{user ? "Paid access required" : "Sign in to begin"}</h1>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {user ? `This ${formatLabel} · Level ${difficulty} exam is paid.` : "Sign in or create a student account to see your free and approved exams."}
+                </p>
+                <Link to="/account" className="mt-6 inline-flex rounded-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white">
+                  {user ? "View access options" : "Student sign in"}
+                </Link>
+              </>
+            ) : access.questionCount === 0 ? (
+              <>
+                <h1 className="font-display text-2xl font-bold">Questions are being prepared</h1>
+                <p className="mt-2 text-sm text-muted-foreground">Your access is ready, but this exam bank does not contain questions yet.</p>
+              </>
+            ) : (
+              <>
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">{formatLabel} · Level {difficulty}</p>
+                <h1 className="mt-3 font-display text-3xl font-bold">{course.title}</h1>
+                <div className="mt-7 grid grid-cols-3 gap-3">
+                  {[["Questions", access.questionCount], ["Minutes", course.minutes], ["Pass mark", "50%"]].map(([label, value]) => (
+                    <div key={label} className="rounded-2xl bg-slate-50 p-4">
+                      <p className="font-display text-xl font-bold">{value}</p><p className="mt-1 text-xs text-muted-foreground">{label}</p>
                     </div>
-                    <h2 className="mt-5 font-display text-xl font-semibold leading-snug md:text-2xl">{q.q}</h2>
-                    <div className="mt-8 space-y-3">
-                      {q.options.map((o, i) => {
-                        const sel = answers[idx] === i;
-                        return (
-                          <motion.button
-                            key={i}
-                            initial={{ opacity: 0, y: 15 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            transition={{ delay: 0.1 + i * 0.06 }}
-                            whileHover={{ x: 6 }}
-                            whileTap={{ scale: 0.98 }}
-                            onClick={() => setAnswers((a) => a.map((v, j) => (j === idx ? i : v)))}
-                            className={`relative flex w-full items-center gap-4 overflow-hidden rounded-2xl border p-4 text-left text-sm font-medium transition-colors ${sel ? "border-primary bg-accent" : "border-border bg-card hover:border-primary/40"}`}
-                          >
-                            <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl font-display text-xs font-bold transition-colors ${sel ? "bg-gradient-primary text-primary-foreground" : "bg-secondary"}`}>{letters[i]}</span>
-                            {o}
-                            <AnimatePresence>
-                              {sel && (
-                                <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} className="ml-auto grid h-6 w-6 place-items-center rounded-full bg-primary text-primary-foreground">
-                                  <Check className="h-3.5 w-3.5" />
-                                </motion.span>
-                              )}
-                            </AnimatePresence>
-                          </motion.button>
-                        );
-                      })}
-                    </div>
-                  </motion.div>
-                </AnimatePresence>
-                <div className="mt-8 flex justify-between">
-                  <button disabled={idx === 0} onClick={() => go(idx - 1)} className="flex items-center gap-2 rounded-full bg-secondary px-5 py-3 text-sm font-semibold transition-opacity disabled:opacity-40">
-                    <ArrowLeft className="h-4 w-4" /> Prev
-                  </button>
-                  {idx < course.questions.length - 1 ? (
-                    <motion.button whileTap={{ scale: 0.95 }} onClick={() => go(idx + 1)} className="flex items-center gap-2 rounded-full bg-foreground px-5 py-3 text-sm font-semibold text-background">
-                      Next <ArrowRight className="h-4 w-4" />
-                    </motion.button>
-                  ) : (
-                    <motion.button whileTap={{ scale: 0.95 }} onClick={() => setConfirm(true)} className="rounded-full bg-gradient-primary px-6 py-3 text-sm font-semibold text-primary-foreground shadow-glow">
-                      Submit
-                    </motion.button>
-                  )}
-                </div>
-              </div>
-
-              <aside className="glass order-first h-fit rounded-[2rem] p-5 lg:order-none lg:p-6">
-                <div className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Question map</div>
-                <div className="mt-4 grid grid-cols-5 gap-2">
-                  {course.questions.map((_, i) => (
-                    <motion.button
-                      key={i}
-                      whileHover={{ scale: 1.12 }}
-                      whileTap={{ scale: 0.9 }}
-                      onClick={() => go(i)}
-                      className={`relative aspect-square rounded-xl text-sm font-bold transition-colors ${i === idx ? "bg-foreground text-background" : answers[i] !== null ? "bg-gradient-primary text-primary-foreground" : "bg-secondary"}`}
-                    >
-                      {i + 1}
-                      {flags[i] && <span className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-card bg-destructive" />}
-                    </motion.button>
                   ))}
                 </div>
-                <div className="mt-6 text-sm text-muted-foreground">
-                  Answered <span className="font-semibold text-foreground">{answered}</span> of {course.questions.length}
-                </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-secondary">
-                  <motion.div className="h-full bg-success" animate={{ width: `${(answered / course.questions.length) * 100}%` }} transition={{ type: "spring", stiffness: 120 }} />
-                </div>
-                <div className="mt-5 hidden flex-wrap gap-1.5 text-[10px] text-muted-foreground lg:flex">
-                  {["A–D answer", "← → move", "F flag"].map((h) => <span key={h} className="rounded-md bg-secondary px-2 py-1 font-semibold">{h}</span>)}
-                </div>
-                <button onClick={() => setConfirm(true)} className="mt-6 hidden w-full lg:block rounded-full border border-primary py-3 text-sm font-semibold text-primary transition-colors hover:bg-accent">
-                  Submit test
+                <p className="mt-5 text-left text-sm leading-6 text-muted-foreground">The timer cannot be paused. Leaving this tab during the exam submits your answers.</p>
+                <button disabled={busy} onClick={() => void begin()} className="mt-6 w-full rounded-full bg-slate-950 px-5 py-3.5 font-semibold text-white disabled:opacity-60">
+                  {busy ? "Loading exam…" : "Start exam"}
                 </button>
-              </aside>
-            </motion.div>
-          )}
-
-          {stage === "done" && <Results key="done" score={score} answers={answers} integrityFailed={integrityFailed} />}
-        </AnimatePresence>
-      </div>
-
-      <AnimatePresence>
-        {confirm && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 grid place-items-center bg-foreground/30 p-6 backdrop-blur-sm" onClick={() => setConfirm(false)}>
-            <motion.div initial={{ scale: 0.8, y: 40 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.8, y: 40 }} transition={{ type: "spring", stiffness: 300, damping: 25 }} onClick={(e) => e.stopPropagation()} className="w-full max-w-xs overflow-hidden rounded-3xl bg-card text-center shadow-soft">
-              <div className="p-6">
-                <h3 className="font-semibold">Submit test?</h3>
-                <p className="mt-1 text-sm text-muted-foreground">You answered {answered} of {course.questions.length} questions.</p>
-              </div>
-              <div className="grid grid-cols-2 border-t">
-                <button onClick={() => setConfirm(false)} className="border-r py-3.5 text-sm text-primary">Cancel</button>
-                <button onClick={() => { setConfirm(false); setStage("done"); }} className="py-3.5 text-sm font-semibold text-primary">Submit</button>
-              </div>
-            </motion.div>
-          </motion.div>
+              </>
+            )}
+          </section>
         )}
-      </AnimatePresence>
-    </div>
-  );
-}
 
-function Results({ score, answers, integrityFailed = false }: { score: number; answers: (number | null)[]; integrityFailed?: boolean }) {
-  const { course } = Route.useLoaderData();
-  const n = course.questions.length;
-  const pct = Math.round((score / n) * 100);
-  const pass = !integrityFailed && pct >= 50;
-  const r = 70, c = 2 * Math.PI * r;
-  const [shown, setShown] = useState(0);
-  useEffect(() => {
-    let v = 0;
-    const t = setInterval(() => { v += 1; setShown(Math.min(v, pct)); if (v >= pct) clearInterval(t); }, 15);
-    return () => clearInterval(t);
-  }, [pct]);
+        {stage === "exam" && exam && question && (
+          <section className="rounded-3xl border border-slate-200 bg-white p-5 shadow-soft sm:p-8">
+            <div className="flex items-center justify-between gap-4">
+              <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Question {index + 1} of {exam.questions.length}</p>
+              <p className="text-sm text-muted-foreground">Answered {answeredCount} / {exam.questions.length}</p>
+            </div>
+            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
+              <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${((index + 1) / exam.questions.length) * 100}%` }} />
+            </div>
+            <h1 className="mt-7 font-display text-xl font-bold leading-relaxed">{question.prompt}</h1>
+            {format === "mcq" ? (
+              <div className="mt-6 space-y-3">
+                {question.options.map((option, optionIndex) => {
+                  const selected = answers[question.id] === optionIndex;
+                  return (
+                    <button
+                      key={optionIndex}
+                      type="button"
+                      onClick={() => setAnswers((previous) => ({ ...previous, [question.id]: optionIndex }))}
+                      className={`flex w-full items-center gap-3 rounded-xl border p-4 text-left text-sm ${selected ? "border-primary bg-primary/5" : "border-slate-200 hover:bg-slate-50"}`}
+                    >
+                      <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg text-xs font-bold ${selected ? "bg-primary text-white" : "bg-slate-100"}`}>{String.fromCharCode(65 + optionIndex)}</span>
+                      {option}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <label className="mt-6 block text-sm font-semibold">Your answer
+                <textarea
+                  rows={9}
+                  maxLength={10000}
+                  value={typeof answers[question.id] === "string" ? answers[question.id] : ""}
+                  onChange={(event) => setAnswers((previous) => ({ ...previous, [question.id]: event.target.value }))}
+                  className="mt-2 w-full rounded-xl border border-slate-200 p-4 font-normal outline-none focus:border-primary"
+                />
+              </label>
+            )}
+            <div className="mt-7 flex flex-wrap justify-between gap-3">
+              <button disabled={index === 0} onClick={() => setIndex((previous) => Math.max(0, previous - 1))} className="rounded-full border border-slate-200 px-5 py-2.5 text-sm font-semibold disabled:opacity-40">Previous</button>
+              {index < exam.questions.length - 1 ? (
+                <button onClick={() => setIndex((previous) => Math.min(exam.questions.length - 1, previous + 1))} className="inline-flex items-center gap-2 rounded-full bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white">Next <ArrowRight className="h-4 w-4" /></button>
+              ) : (
+                <button disabled={busy} onClick={() => void submit()} className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-60"><Send className="h-4 w-4" /> Submit exam</button>
+              )}
+            </div>
+          </section>
+        )}
 
-  return (
-    <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ ease, duration: 0.6 }} className="space-y-6">
-      <div className="glass relative overflow-hidden rounded-[2rem] p-8 text-center">
-        <div className="relative mx-auto h-44 w-44">
-          <svg viewBox="0 0 160 160" className="h-full w-full -rotate-90">
-            <circle cx="80" cy="80" r={r} strokeWidth="12" className="fill-none stroke-secondary" />
-            <motion.circle cx="80" cy="80" r={r} strokeWidth="12" strokeLinecap="round" className={`fill-none ${pass ? "stroke-success" : "stroke-destructive"}`} strokeDasharray={c} initial={{ strokeDashoffset: c }} animate={{ strokeDashoffset: c - (c * pct) / 100 }} transition={{ duration: 1.5, ease }} />
-          </svg>
-          <div className="absolute inset-0 grid place-items-center">
-            <div className="font-display text-4xl font-bold tabular-nums">{shown}%</div>
-          </div>
-        </div>
-        <motion.h2 initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ type: "spring", delay: 1.2 }} className="mt-6 font-display text-2xl font-bold">
-          {integrityFailed ? "Exam terminated" : "Exam submitted ✓"}
-        </motion.h2>
-        <p className="mt-1 text-muted-foreground">{course.title} · Level {Route.useSearch().difficulty}</p>
-        <p className="text-sm text-muted-foreground">
-          {integrityFailed
-            ? "You switched away from the tab, so the test was ended and marked as a fail."
-            : `${score} of ${n} correct · ${pass ? "Pass" : "Fail"}`}
-        </p>
-        <div className="mx-auto mt-6 grid max-w-sm grid-cols-3 gap-2">
-          {[["Correct", score], ["Wrong", n - score - answers.filter((a) => a === null).length], ["Skipped", answers.filter((a) => a === null).length]].map(([k, v], i) => (
-            <motion.div key={k} initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.4 + i * 0.1 }} className="rounded-2xl bg-secondary p-3">
-              <div className="font-display text-lg font-bold">{v}</div><div className="text-[11px] text-muted-foreground">{k}</div>
-            </motion.div>
-          ))}
-        </div>
-        <div className="mt-6 flex flex-wrap justify-center gap-3">
-<Link to="/" className="rounded-full bg-secondary px-6 py-3 text-sm font-semibold">Back to portal</Link>
-        </div>
+        {stage === "done" && result && (
+          <section className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-soft">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-primary">Exam result</p>
+            <h1 className="mt-3 font-display text-3xl font-bold">{integrityFailed ? "Exam submitted" : "Thank you"}</h1>
+            {result.autoGradable > 0 && <p className="mt-3 text-lg font-semibold">{result.correct} / {result.autoGradable} MCQs correct</p>}
+            {result.needsReview > 0 ? (
+              <p className="mt-2 text-sm text-muted-foreground">{result.needsReview} written response{result.needsReview === 1 ? "" : "s"} sent for manual review.</p>
+            ) : (
+              <p className="mt-2 text-sm text-muted-foreground">Your answers have been submitted securely.</p>
+            )}
+            <Link to="/account" className="mt-6 inline-flex rounded-full bg-slate-950 px-5 py-3 text-sm font-semibold text-white">Back to my access</Link>
+          </section>
+        )}
       </div>
-
-    </motion.div>
+    </main>
   );
 }
