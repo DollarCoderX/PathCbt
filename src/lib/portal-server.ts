@@ -131,7 +131,6 @@ async function initializeDatabase(db: Db) {
     users.createIndex({ email: 1 }, { unique: true }),
     questions.createIndex({ sourceKey: 1 }, { unique: true, sparse: true }),
     questions.createIndex({ courseSlug: 1, format: 1, difficulty: 1 }),
-    access.createIndex({ _id: 1 }, { unique: true }),
     entitlements.createIndex(
       { userId: 1, courseSlug: 1, format: 1, difficulty: 1 },
       { unique: true },
