@@ -1,6 +1,9 @@
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
-import { clearSession, useSession } from "@tanstack/react-start/server";
+import {
+  clearSession,
+  useSession,
+} from "@tanstack/react-start/server";
 import { MongoClient, ObjectId, type Db, type Document } from "mongodb";
 import { z } from "zod";
 import {
@@ -12,7 +15,6 @@ import {
 } from "@/lib/courses";
 import { initialQuestions } from "@/lib/question-seed.server";
 import type { AccessOption, PortalQuestion, PublicQuestion } from "@/lib/portal-types";
-import { summarizeStudyProgress } from "@/lib/study-progress";
 
 type UserDocument = Document & {
   email: string;
@@ -22,13 +24,11 @@ type UserDocument = Document & {
   createdAt: Date;
 };
 
-type QuestionDocument = Document &
-  Omit<PortalQuestion, "id" | "createdAt"> & {
-    _id: ObjectId;
-    createdAt: Date;
-    sourceKey?: string;
-    deletedAt?: Date;
-  };
+type QuestionDocument = Document & Omit<PortalQuestion, "id" | "createdAt"> & {
+  _id: ObjectId;
+  createdAt: Date;
+  sourceKey?: string;
+};
 
 type AccessDocument = Document & {
   _id: string;
@@ -78,18 +78,13 @@ type SessionData = { userId?: string };
 
 type AdminQuestion = Omit<PortalQuestion, "createdAt"> & { createdAt: string };
 
-const emailSchema = z
-  .string()
-  .trim()
-  .email()
-  .max(254)
-  .transform((value) => value.toLowerCase());
+const emailSchema = z.string().trim().email().max(254).transform((value) => value.toLowerCase());
 const formatSchema = z.enum(["mcq", "essay", "practicals"]);
 const difficultySchema = z.union([z.literal(1), z.literal(2), z.literal(3)]);
-const embeddedImagePattern = /^data:image\/(?:jpeg|png|webp|gif);base64,[a-z0-9+/]+={0,2}$/i;
-const courseSlugSchema = z
-  .string()
-  .refine((slug) => courses.some((course) => course.slug === slug), "Choose a valid course.");
+const courseSlugSchema = z.string().refine(
+  (slug) => courses.some((course) => course.slug === slug),
+  "Choose a valid course.",
+);
 
 let clientPromise: Promise<MongoClient> | undefined;
 let indexesPromise: Promise<void> | undefined;
@@ -141,26 +136,21 @@ async function initializeDatabase(db: Db) {
       { unique: true },
     ),
     payments.createIndex({ status: 1, createdAt: -1 }),
-    db
-      .collection<ExamSubmissionDocument>("examSubmissions")
-      .createIndex({ userId: 1, submittedAt: -1 }),
   ]);
-  await Promise.all(
-    initialQuestions.map((question, index) => {
-      const sourceKey = `initial-question-${index + 1}`;
-      return questions.updateOne(
-        { sourceKey },
-        {
-          $setOnInsert: {
-            ...question,
-            sourceKey,
-            createdAt: new Date(),
-          },
+  await Promise.all(initialQuestions.map((question, index) => {
+    const sourceKey = `initial-question-${index + 1}`;
+    return questions.updateOne(
+      { sourceKey },
+      {
+        $setOnInsert: {
+          ...question,
+          sourceKey,
+          createdAt: new Date(),
         },
-        { upsert: true },
-      );
-    }),
-  );
+      },
+      { upsert: true },
+    );
+  }));
 }
 
 async function makePasswordHash(password: string, salt: string) {
@@ -179,8 +169,7 @@ async function validatePassword(password: string, user?: UserDocument) {
   const actual = await makePasswordHash(password, salt);
   const actualBytes = Buffer.from(actual, "hex");
   const expectedBytes = Buffer.from(expected, "hex");
-  const matches =
-    actualBytes.length === expectedBytes.length && timingSafeEqual(actualBytes, expectedBytes);
+  const matches = actualBytes.length === expectedBytes.length && timingSafeEqual(actualBytes, expectedBytes);
   return Boolean(user && matches);
 }
 
@@ -210,11 +199,7 @@ function accessKey(courseSlug: string, format: QuestionFormat, difficulty: Diffi
   return `${courseSlug}:${format}:${difficulty}`;
 }
 
-function defaultAccess(
-  courseSlug: string,
-  format: QuestionFormat,
-  difficulty: DifficultyLevel,
-): AccessDocument {
+function defaultAccess(courseSlug: string, format: QuestionFormat, difficulty: DifficultyLevel): AccessDocument {
   return {
     _id: accessKey(courseSlug, format, difficulty),
     courseSlug,
@@ -235,31 +220,26 @@ async function getAccessOptions(db: Db, userId?: ObjectId): Promise<AccessOption
     entitlements.map((item) => accessKey(item.courseSlug, item.format, item.difficulty)),
   );
   const questions = db.collection<QuestionDocument>("questions");
-  return Promise.all(
-    courses.flatMap((course) =>
-      questionFormats.flatMap((format) =>
-        difficultyLevels.map(async (difficulty) => {
-          const key = accessKey(course.slug, format.value, difficulty);
-          const policy = accessMap.get(key) ?? defaultAccess(course.slug, format.value, difficulty);
-          const questionCount = await questions.countDocuments({
-            courseSlug: course.slug,
-            format: format.value,
-            difficulty,
-            deletedAt: { $exists: false },
-          });
-          return {
-            courseSlug: course.slug,
-            format: format.value,
-            difficulty,
-            isFree: policy.isFree,
-            priceNaira: policy.priceNaira,
-            questionCount,
-            hasAccess: policy.isFree || entitlementKeys.has(key),
-          };
-        }),
-      ),
-    ),
-  );
+  return Promise.all(courses.flatMap((course) => questionFormats.flatMap((format) =>
+    difficultyLevels.map(async (difficulty) => {
+      const key = accessKey(course.slug, format.value, difficulty);
+      const policy = accessMap.get(key) ?? defaultAccess(course.slug, format.value, difficulty);
+      const questionCount = await questions.countDocuments({
+        courseSlug: course.slug,
+        format: format.value,
+        difficulty,
+      });
+      return {
+        courseSlug: course.slug,
+        format: format.value,
+        difficulty,
+        isFree: policy.isFree,
+        priceNaira: policy.priceNaira,
+        questionCount,
+        hasAccess: policy.isFree || entitlementKeys.has(key),
+      };
+    }),
+  )));
 }
 
 const registerSchema = z.object({
@@ -313,100 +293,40 @@ export const signOut = createServerFn({ method: "POST" }).handler(async () => {
 export const getPortalSnapshot = createServerFn({ method: "GET" }).handler(async () => {
   const db = await getDb();
   const auth = await currentUser(db);
-  const [options, studyProgress] = await Promise.all([
-    getAccessOptions(db, auth?.userId),
-    auth?.user.role === "student"
-      ? db
-          .collection<ExamSubmissionDocument>("examSubmissions")
-          .aggregate<{ date: string; count: number }>([
-            { $match: { userId: auth.userId } },
-            {
-              $project: {
-                date: {
-                  $dateToString: {
-                    format: "%Y-%m-%d",
-                    date: "$submittedAt",
-                    timezone: "UTC",
-                  },
-                },
-              },
-            },
-            { $group: { _id: "$date", count: { $sum: 1 } } },
-            { $project: { _id: 0, date: "$_id", count: 1 } },
-            { $sort: { date: -1 } },
-          ])
-          .toArray()
-          .then(summarizeStudyProgress)
-      : Promise.resolve(null),
-  ]);
+  const options = await getAccessOptions(db, auth?.userId);
   return {
     user: auth ? { email: auth.user.email, role: auth.user.role } : null,
-    studyProgress,
     courses: courses.map(({ slug, title }) => ({ slug, title })),
     options,
     paymentAccount: {
+      bank: "UBA",
+      accountName: "Libicon and Hebb Limited",
+      accountNumber: "1030259631",
       whatsappNumber: "2347044674997",
-      accounts: [
-        { bank: "UBA", accountName: "Libicon and Hebb Limited", accountNumber: "1030259631" },
-        {
-          bank: "First Bank of Nigeria",
-          accountName: "Libicon and Hebb Limited",
-          accountNumber: "2049020724",
-        },
-        { bank: "FCMB", accountName: "Libicon and Hebb Limited", accountNumber: "2008631537" },
-        { bank: "Stanbic IBTC", accountName: "Libicon and Hebb", accountNumber: "0034404202" },
-      ],
     },
   };
 });
 
-const questionInputSchema = z
-  .object({
-    courseSlug: courseSlugSchema,
-    format: formatSchema,
-    difficulty: difficultySchema,
-    prompt: z.string().trim().min(5).max(5000),
-    imageUrl: z
-      .string()
-      .trim()
-      .max(2_000_100)
-      .refine(
-        (value) => value === "" || /^https?:\/\//i.test(value) || embeddedImagePattern.test(value),
-        "Image must be a public http(s) link or a JPG, PNG, WebP, or GIF from a Question Pack.",
-      )
-      .default(""),
-    options: z.array(z.string().trim().min(1).max(500)).max(8).default([]),
-    answerIndex: z.number().int().nullable().default(null),
-    modelAnswer: z.string().trim().max(10000).default(""),
-  })
-  .superRefine((question, context) => {
-    if (question.format === "mcq") {
-      if (question.options.length < 2) {
-        context.addIssue({
-          code: "custom",
-          path: ["options"],
-          message: "MCQs need at least two answer options.",
-        });
-      }
-      if (
-        question.answerIndex === null ||
-        question.answerIndex >= question.options.length ||
-        question.answerIndex < 0
-      ) {
-        context.addIssue({
-          code: "custom",
-          path: ["answerIndex"],
-          message: "Select the correct MCQ answer.",
-        });
-      }
-    } else if (question.options.length > 0) {
-      context.addIssue({
-        code: "custom",
-        path: ["options"],
-        message: "Only MCQs can have multiple-choice options.",
-      });
+const questionInputSchema = z.object({
+  courseSlug: courseSlugSchema,
+  format: formatSchema,
+  difficulty: difficultySchema,
+  prompt: z.string().trim().min(5).max(5000),
+  options: z.array(z.string().trim().min(1).max(500)).max(8).default([]),
+  answerIndex: z.number().int().nullable().default(null),
+  modelAnswer: z.string().trim().max(10000).default(""),
+}).superRefine((question, context) => {
+  if (question.format === "mcq") {
+    if (question.options.length < 2) {
+      context.addIssue({ code: "custom", path: ["options"], message: "MCQs need at least two answer options." });
     }
-  });
+    if (question.answerIndex === null || question.answerIndex >= question.options.length || question.answerIndex < 0) {
+      context.addIssue({ code: "custom", path: ["answerIndex"], message: "Select the correct MCQ answer." });
+    }
+  } else if (question.options.length > 0) {
+    context.addIssue({ code: "custom", path: ["options"], message: "Only MCQs can have multiple-choice options." });
+  }
+});
 const questionArraySchema = z.array(questionInputSchema).min(1).max(500);
 
 export const saveAdminQuestions = createServerFn({ method: "POST" })
@@ -426,20 +346,13 @@ export const getAdminDashboard = createServerFn({ method: "GET" }).handler(async
   const db = await getDb();
   const admin = await requireAdmin(db);
   const [questionDocs, students, paymentDocs, reviewDocs] = await Promise.all([
-    db
-      .collection<QuestionDocument>("questions")
-      .find({ deletedAt: { $exists: false } })
-      .sort({ courseSlug: 1, format: 1, difficulty: 1 })
-      .toArray(),
-    db
-      .collection<UserDocument>("users")
-      .find({ role: "student" }, { projection: { email: 1, role: 1, createdAt: 1 } })
-      .sort({ createdAt: -1 })
-      .limit(500)
-      .toArray(),
+    db.collection<QuestionDocument>("questions").find().sort({ courseSlug: 1, format: 1, difficulty: 1 }).toArray(),
+    db.collection<UserDocument>("users").find(
+      { role: "student" },
+      { projection: { email: 1, role: 1, createdAt: 1 } },
+    ).sort({ createdAt: -1 }).limit(500).toArray(),
     db.collection<PaymentDocument>("payments").find().sort({ createdAt: -1 }).limit(200).toArray(),
-    db
-      .collection<ExamSubmissionDocument>("examSubmissions")
+    db.collection<ExamSubmissionDocument>("examSubmissions")
       .find({ reviewStatus: "pending" })
       .sort({ submittedAt: -1 })
       .limit(100)
@@ -447,18 +360,11 @@ export const getAdminDashboard = createServerFn({ method: "GET" }).handler(async
   ]);
   const entitlements = await db.collection<EntitlementDocument>("entitlements").find().toArray();
   const accessOptions = await getAccessOptions(db);
-  const reviewQuestionIds = reviewDocs.flatMap((submission) =>
-    submission.responses.map((response) => response.questionId),
-  );
+  const reviewQuestionIds = reviewDocs.flatMap((submission) => submission.responses.map((response) => response.questionId));
   const reviewQuestions = reviewQuestionIds.length
-    ? await db
-        .collection<QuestionDocument>("questions")
-        .find({ _id: { $in: reviewQuestionIds } })
-        .toArray()
+    ? await db.collection<QuestionDocument>("questions").find({ _id: { $in: reviewQuestionIds } }).toArray()
     : [];
-  const reviewQuestionMap = new Map(
-    reviewQuestions.map((question) => [question._id.toHexString(), question]),
-  );
+  const reviewQuestionMap = new Map(reviewQuestions.map((question) => [question._id.toHexString(), question]));
   return {
     adminEmail: admin.user.email,
     questions: questionDocs.map((question): AdminQuestion => ({
@@ -467,7 +373,6 @@ export const getAdminDashboard = createServerFn({ method: "GET" }).handler(async
       format: question.format,
       difficulty: question.difficulty,
       prompt: question.prompt,
-      imageUrl: question.imageUrl ?? "",
       options: question.options,
       answerIndex: question.answerIndex,
       modelAnswer: question.modelAnswer,
@@ -509,23 +414,17 @@ export const getAdminDashboard = createServerFn({ method: "GET" }).handler(async
   };
 });
 
-const policyInputSchema = z
-  .object({
-    courseSlug: courseSlugSchema,
-    format: formatSchema,
-    difficulty: difficultySchema,
-    isFree: z.boolean(),
-    priceNaira: z.number().int().min(0).max(100000000),
-  })
-  .superRefine((policy, context) => {
-    if (!policy.isFree && policy.priceNaira < 1) {
-      context.addIssue({
-        code: "custom",
-        path: ["priceNaira"],
-        message: "Paid access must have a price greater than zero.",
-      });
-    }
-  });
+const policyInputSchema = z.object({
+  courseSlug: courseSlugSchema,
+  format: formatSchema,
+  difficulty: difficultySchema,
+  isFree: z.boolean(),
+  priceNaira: z.number().int().min(0).max(100000000),
+}).superRefine((policy, context) => {
+  if (!policy.isFree && policy.priceNaira < 1) {
+    context.addIssue({ code: "custom", path: ["priceNaira"], message: "Paid access must have a price greater than zero." });
+  }
+});
 
 export const updateAccessPolicy = createServerFn({ method: "POST" })
   .validator(policyInputSchema)
@@ -562,9 +461,7 @@ export const setStudentAccess = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const db = await getDb();
     const admin = await requireAdmin(db);
-    const student = await db
-      .collection<UserDocument>("users")
-      .findOne({ email: data.email, role: "student" });
+    const student = await db.collection<UserDocument>("users").findOne({ email: data.email, role: "student" });
     if (!student) throw new Error("No student account was found for that email.");
     const entitlement = {
       userId: student._id,
@@ -573,13 +470,11 @@ export const setStudentAccess = createServerFn({ method: "POST" })
       difficulty: data.difficulty,
     };
     if (data.hasAccess) {
-      await db
-        .collection<EntitlementDocument>("entitlements")
-        .updateOne(
-          entitlement,
-          { $set: { ...entitlement, grantedBy: admin.userId, grantedAt: new Date() } },
-          { upsert: true },
-        );
+      await db.collection<EntitlementDocument>("entitlements").updateOne(
+        entitlement,
+        { $set: { ...entitlement, grantedBy: admin.userId, grantedAt: new Date() } },
+        { upsert: true },
+      );
     } else {
       await db.collection<EntitlementDocument>("entitlements").deleteOne(entitlement);
     }
@@ -603,11 +498,9 @@ export const createPaymentRequest = createServerFn({ method: "POST" })
       courseSlug: data.courseSlug,
       format: data.format,
       difficulty,
-      deletedAt: { $exists: false },
     });
     if (questionCount === 0) throw new Error("Questions are not available for this exam yet.");
-    const policy =
-      (await db.collection<AccessDocument>("access").findOne({ _id: key })) ??
+    const policy = await db.collection<AccessDocument>("access").findOne({ _id: key }) ??
       defaultAccess(data.courseSlug, data.format, difficulty);
     const existing = await db.collection<EntitlementDocument>("entitlements").findOne({
       userId: auth.userId,
@@ -616,8 +509,7 @@ export const createPaymentRequest = createServerFn({ method: "POST" })
       difficulty,
     });
     if (policy.isFree || existing) throw new Error("This exam is already included in your access.");
-    if (policy.priceNaira <= 0)
-      throw new Error("Ask the administrator to configure a price before requesting access.");
+    if (policy.priceNaira <= 0) throw new Error("Ask the administrator to configure a price before requesting access.");
     const payments = db.collection<PaymentDocument>("payments");
     const pending = await payments.findOne({
       userId: auth.userId,
@@ -644,8 +536,7 @@ export const createPaymentRequest = createServerFn({ method: "POST" })
       paymentId: paymentId.toHexString(),
       amountNaira: pending?.amountNaira ?? policy.priceNaira,
       email: auth.user.email,
-      courseTitle:
-        courses.find((course) => course.slug === data.courseSlug)?.title ?? data.courseSlug,
+      courseTitle: courses.find((course) => course.slug === data.courseSlug)?.title ?? data.courseSlug,
     };
   });
 
@@ -660,10 +551,7 @@ export const reviewPayment = createServerFn({ method: "POST" })
     const db = await getDb();
     const admin = await requireAdmin(db);
     const payments = db.collection<PaymentDocument>("payments");
-    const payment = await payments.findOne({
-      _id: new ObjectId(data.paymentId),
-      status: "pending",
-    });
+    const payment = await payments.findOne({ _id: new ObjectId(data.paymentId), status: "pending" });
     if (!payment) throw new Error("This payment request is no longer pending.");
     await payments.updateOne(
       { _id: payment._id, status: "pending" },
@@ -676,13 +564,11 @@ export const reviewPayment = createServerFn({ method: "POST" })
         format: payment.format,
         difficulty: payment.difficulty,
       };
-      await db
-        .collection<EntitlementDocument>("entitlements")
-        .updateOne(
-          entitlement,
-          { $set: { ...entitlement, grantedBy: admin.userId, grantedAt: new Date() } },
-          { upsert: true },
-        );
+      await db.collection<EntitlementDocument>("entitlements").updateOne(
+        entitlement,
+        { $set: { ...entitlement, grantedBy: admin.userId, grantedAt: new Date() } },
+        { upsert: true },
+      );
     }
     return { success: true };
   });
@@ -698,10 +584,8 @@ export const reviewWrittenSubmission = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const db = await getDb();
     const admin = await requireAdmin(db);
-    const submissions = db.collection<ExamSubmissionDocument>("examSubmissions");
-    const submissionId = new ObjectId(data.submissionId);
-    const result = await submissions.updateOne(
-      { _id: submissionId, reviewStatus: "pending" },
+    const result = await db.collection<ExamSubmissionDocument>("examSubmissions").updateOne(
+      { _id: new ObjectId(data.submissionId), reviewStatus: "pending" },
       {
         $set: {
           reviewStatus: "reviewed",
@@ -712,8 +596,7 @@ export const reviewWrittenSubmission = createServerFn({ method: "POST" })
         },
       },
     );
-    if (result.matchedCount === 0)
-      throw new Error("This written submission is no longer awaiting review.");
+    if (result.matchedCount === 0) throw new Error("This written submission is no longer awaiting review.");
     return { success: true };
   });
 
@@ -730,8 +613,7 @@ export const startStudentExam = createServerFn({ method: "POST" })
     const auth = await requireUser(db);
     const difficulty = data.difficulty;
     const key = accessKey(data.courseSlug, data.format, difficulty);
-    const policy =
-      (await db.collection<AccessDocument>("access").findOne({ _id: key })) ??
+    const policy = await db.collection<AccessDocument>("access").findOne({ _id: key }) ??
       defaultAccess(data.courseSlug, data.format, difficulty);
     const grant = await db.collection<EntitlementDocument>("entitlements").findOne({
       userId: auth.userId,
@@ -740,15 +622,11 @@ export const startStudentExam = createServerFn({ method: "POST" })
       difficulty,
     });
     if (!policy.isFree && !grant) return { kind: "locked" as const };
-    const docs = await db
-      .collection<QuestionDocument>("questions")
-      .find({
-        deletedAt: { $exists: false },
-        courseSlug: data.courseSlug,
-        format: data.format,
-        difficulty,
-      })
-      .toArray();
+    const docs = await db.collection<QuestionDocument>("questions").find({
+      courseSlug: data.courseSlug,
+      format: data.format,
+      difficulty,
+    }).toArray();
     if (docs.length === 0) return { kind: "empty" as const };
     const examId = new ObjectId();
     await db.collection("examAttempts").insertOne({
@@ -767,15 +645,13 @@ export const startStudentExam = createServerFn({ method: "POST" })
       format: question.format,
       difficulty: question.difficulty,
       prompt: question.prompt,
-      imageUrl: question.imageUrl ?? "",
       options: question.options,
       createdAt: question.createdAt.toISOString(),
     }));
     return {
       kind: "ready" as const,
       examId: examId.toHexString(),
-      courseTitle:
-        courses.find((course) => course.slug === data.courseSlug)?.title ?? data.courseSlug,
+      courseTitle: courses.find((course) => course.slug === data.courseSlug)?.title ?? data.courseSlug,
       minutes: courses.find((course) => course.slug === data.courseSlug)?.minutes ?? 30,
       questions,
     };
@@ -783,14 +659,10 @@ export const startStudentExam = createServerFn({ method: "POST" })
 
 const submitExamSchema = z.object({
   examId: z.string().refine(ObjectId.isValid),
-  answers: z
-    .array(
-      z.object({
-        questionId: z.string().refine(ObjectId.isValid),
-        answer: z.union([z.string().max(10000), z.number().int().min(0)]).nullable(),
-      }),
-    )
-    .max(500),
+  answers: z.array(z.object({
+    questionId: z.string().refine(ObjectId.isValid),
+    answer: z.union([z.string().max(10000), z.number().int().min(0)]).nullable(),
+  })).max(500),
 });
 
 export const submitStudentExam = createServerFn({ method: "POST" })
@@ -804,21 +676,14 @@ export const submitStudentExam = createServerFn({ method: "POST" })
       userId: auth.userId,
       status: "active",
     });
-    if (!attempt || !Array.isArray(attempt["questionIds"]))
-      throw new Error("This exam is not active.");
+    if (!attempt || !Array.isArray(attempt["questionIds"])) throw new Error("This exam is not active.");
     const submittedIds = new Set(data.answers.map((item) => item.questionId));
     const allowedIds = attempt["questionIds"].map((id: ObjectId) => id.toHexString());
-    if (
-      submittedIds.size !== allowedIds.length ||
-      allowedIds.some((id: string) => !submittedIds.has(id))
-    ) {
+    if (submittedIds.size !== allowedIds.length || allowedIds.some((id: string) => !submittedIds.has(id))) {
       throw new Error("The submitted answers do not match this exam.");
     }
     const questionIds = allowedIds.map((id: string) => new ObjectId(id));
-    const docs = await db
-      .collection<QuestionDocument>("questions")
-      .find({ _id: { $in: questionIds } })
-      .toArray();
+    const docs = await db.collection<QuestionDocument>("questions").find({ _id: { $in: questionIds } }).toArray();
     const answerMap = new Map(data.answers.map((item) => [item.questionId, item.answer]));
     let correct = 0;
     let autoGradable = 0;
@@ -841,10 +706,7 @@ export const submitStudentExam = createServerFn({ method: "POST" })
       submittedAt: new Date(),
       reviewStatus: needsReview > 0 ? "pending" : "not-required",
     });
-    await attempts.updateOne(
-      { _id: attempt._id },
-      { $set: { status: "submitted", submittedAt: new Date() } },
-    );
+    await attempts.updateOne({ _id: attempt._id }, { $set: { status: "submitted", submittedAt: new Date() } });
     return { correct, autoGradable, needsReview };
   });
 
@@ -857,14 +719,7 @@ export const deleteAdminQuestion = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const db = await getDb();
     await requireAdmin(db);
-    const result = await db
-      .collection<QuestionDocument>("questions")
-      .updateOne(
-        { _id: new ObjectId(data.questionId), deletedAt: { $exists: false } },
-        { $set: { deletedAt: new Date() } },
-      );
-    if (result.matchedCount === 0)
-      throw new Error("Question was not found or was already deleted.");
+    await db.collection("questions").deleteOne({ _id: new ObjectId(data.questionId), sourceKey: { $exists: false } });
     return { success: true };
   });
 
