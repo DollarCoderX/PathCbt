@@ -348,7 +348,11 @@ export const getPortalSnapshot = createServerFn({ method: "GET" }).handler(async
       whatsappNumber: "2347044674997",
       accounts: [
         { bank: "UBA", accountName: "Libicon and Hebb Limited", accountNumber: "1030259631" },
-        { bank: "First Bank of Nigeria", accountName: "Libicon and Hebb Limited", accountNumber: "2049020724" },
+        {
+          bank: "First Bank of Nigeria",
+          accountName: "Libicon and Hebb Limited",
+          accountNumber: "2049020724",
+        },
         { bank: "FCMB", accountName: "Libicon and Hebb Limited", accountNumber: "2008631537" },
         { bank: "Stanbic IBTC", accountName: "Libicon and Hebb", accountNumber: "0034404202" },
       ],
@@ -853,11 +857,14 @@ export const deleteAdminQuestion = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const db = await getDb();
     await requireAdmin(db);
-    const result = await db.collection<QuestionDocument>("questions").updateOne(
-      { _id: new ObjectId(data.questionId), deletedAt: { $exists: false } },
-      { $set: { deletedAt: new Date() } },
-    );
-    if (result.matchedCount === 0) throw new Error("Question was not found or was already deleted.");
+    const result = await db
+      .collection<QuestionDocument>("questions")
+      .updateOne(
+        { _id: new ObjectId(data.questionId), deletedAt: { $exists: false } },
+        { $set: { deletedAt: new Date() } },
+      );
+    if (result.matchedCount === 0)
+      throw new Error("Question was not found or was already deleted.");
     return { success: true };
   });
 
